@@ -38,21 +38,22 @@ def clean(value: str) -> str:
 
 
 def allowed_topic_url(url: str) -> bool:
+    """Permite solo HTTPS del host y ruta del tema oficial (con query opcional)."""
     try:
         parsed = urlparse(url.strip())
         host = (parsed.hostname or "").lower().rstrip(".")
         path = parsed.path.rstrip("/")
-        expected_path = TOPIC_PATH.rstrip("/")
+        # Valores literales deliberados para evitar discrepancias entre constantes.
         return (
-            parsed.scheme.lower() in ("http", "https")
-            and host == TOPIC_HOST
-            and path == expected_path
+            parsed.scheme.lower() == "https"
+            and host == "academialegacy.activoforo.com"
+            and path == "/t5482-lista-oficial-de-usuarios"
+            and parsed.port in (None, 443)
             and parsed.username is None
             and parsed.password is None
         )
     except (TypeError, ValueError):
         return False
-
 
 def fetch_page(session: requests.Session, url: str) -> str:
     if not allowed_topic_url(url):
