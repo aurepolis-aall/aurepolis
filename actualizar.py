@@ -24,6 +24,8 @@ HEADERS = {
 TIMEOUT = 25
 MAX_PAGES = 100
 
+# Solo se consideran publicaciones reales con el texto completo «Presente» o «Presente.».
+
 LABELS = {
     "raza": ("raza",),
     "clase": ("clase",),
@@ -89,7 +91,7 @@ def post_nodes(soup: BeautifulSoup):
 
 
 def post_message(post) -> str:
-    candidates = post.select(".postbody .content, .postbody .entry-content, .postbody .post-entry, .postbody")
+    candidates = post.select(".postbody .content")
     if not candidates:
         candidates = post.select(".content")
     if not candidates:
@@ -102,57 +104,97 @@ def post_message(post) -> str:
 
 
 def profile_node(post):
-    # En ForoActivo/phpBB3 el perfil del autor suele ser un elemento dl.
-    return post.select_one(
-        "dl.postprofile, .postprofile, .post_profile, "
-        ".post-author, .author, .postprofile dl"
-    )
+    """Devuelve únicamente el perfil lateral propio de esta publicación."""
+    post_id = post.get("id", "")
+    if post_id.startswith("p") and post_id[1:].isdigit():
+        exact = post.select_one(f"#profile{post_id[1:]}")
+        if exact:
+            return exact
+    return post.select_one(".postprofile")
 
 
-def author_name(post, profile) -> str:
-    # Primero buscar el enlace de perfil de usuario dentro del post.
-    for scope in (profile, post):
-        for node in scope.select("a[href*='/u'], a[href*='profile?mode=viewprofile'], a[href*='memberlist']"):
-            value = clean(node.get_text(" ", strip=True))
-            if value and value.casefold() not in {"perfil", "ver perfil"}:
-                return value
+def user_id_from_href(href: str):
+    match = re.search(r"/u(\d+)(?:[/?#]|$)", href or "", re.I)
+    return match.group(1) if match else None
 
-    # En el tema de Legacy el nombre aparece como texto del bloque de perfil,
-    # seguido por las imágenes de raza/clase/sexo y los contadores.
-    labels = ("raza", "clase", "sexo", "género", "genero", "mensajes", "monedas")
-    for value in profile.stripped_strings:
-        candidate = clean(value).strip(" :：-")
-        if not candidate:
+
+def linked_author(post):
+    """El encabezado p.author es la fuente primaria del autor en Legacy."""
+    node = post.select_one("p.author a[href*='/u']")
+    if not node:
+        return None, None
+    user_id = user_id_from_href(node.get("href", ""))
+    name_node = node.select_one("span.usr_grp_clr strong, span.usr_grp_clr, strong")
+    name = clean(name_node.get_text(" ", strip=True) if name_node else node.get_text(" ", strip=True))
+    return user_id, name
+
+
+def profile_author(profile):
+    if not profile:
+        return None, None
+    dt = profile.select_one("dt")
+    if not dt:
+        return None, None
+    link = dt.select_one("a[href*='/u']")
+    if not link:
+        return None, None
+    user_id = user_id_from_href(link.get("href", ""))
+    name_node = dt.select_one("span.usr_grp_clr strong, span.usr_grp_clr, strong")
+    name = clean(name_node.get_text(" ", strip=True) if name_node else link.get_text(" ", strip=True))
+    return user_id, name
+
+
+def profile_data_dd(profile):
+    """Obtiene el dd de atributos, no los dd vacíos ni los iconos del pie."""
+    for dd in profile.select("dd"):
+        if dd.select_one("span.label") or dd.select_one("img[alt], img[title]"):
+            return dd
+    return None
+
+
+def label_value(dd, aliases):
+    """Lee el contenido asociado a una etiqueta explícita de ForoActivo."""
+    if not dd:
+        return None
+    aliases = {alias.casefold() for alias in aliases}
+    for label in dd.select("span.label"):
+        label_text = clean(label.get_text(" ", strip=True)).strip(" :：").casefold()
+        if label_text not in aliases:
             continue
-        if any(candidate.casefold().startswith(label) for label in labels):
-            break
-        if candidate.casefold() not in {"online", "offline", "conectado", "desconectado"}:
-            return candidate
-
-    # Último recurso: autor indicado en la cabecera del mensaje.
-    for node in post.select(".author a, .post-author a, .posthead a, .post-header a"):
-        value = clean(node.get_text(" ", strip=True))
+        values = []
+        for sibling in label.next_siblings:
+            if getattr(sibling, "name", None) == "span" and "label" in (sibling.get("class") or []):
+                break
+            if getattr(sibling, "name", None) == "br":
+                continue
+            if getattr(sibling, "name", None) == "img":
+                value = clean(sibling.get("alt") or sibling.get("title") or "")
+                if value:
+                    return value
+                continue
+            if isinstance(sibling, str):
+                value = clean(str(sibling)).strip(" :：")
+                if value:
+                    values.append(value)
+        value = clean(" ".join(values)).strip(" :：")
         if value:
-            return value
-    return ""
+            # Las etiquetas numéricas deben devolver solo su valor inmediato.
+            return value.split()[0] if aliases & {"mensajes", "posts", "publicaciones", "monedas", "moneda", "coins"} else value
+    return None
 
 
-def extract_labeled_value(profile_text: str, aliases: tuple[str, ...]):
-    all_aliases = sorted(
-        {alias for group in LABELS.values() for alias in group},
-        key=len,
-        reverse=True,
-    )
-    next_label = "|".join(re.escape(alias) for alias in all_aliases)
-    for alias in aliases:
-        pattern = (
-            rf"\b{re.escape(alias)}\s*[:：]\s*"
-            rf"(.*?)(?=\s+(?:{next_label})\s*[:：]|$)"
-        )
-        match = re.search(pattern, profile_text)
-        if match:
-            value = clean(match.group(1))
-            if value:
+def first_unlabeled_attribute_image(dd):
+    """En el diseño actual de Legacy, la raza es el primer icono del dd."""
+    if not dd:
+        return None
+    for child in dd.children:
+        if getattr(child, "name", None) == "span" and "label" in (child.get("class") or []):
+            label_text = clean(child.get_text(" ", strip=True)).strip(" :：")
+            if label_text:
+                break
+        if getattr(child, "name", None) == "img":
+            value = clean(child.get("alt") or child.get("title") or "")
+            if value and value.casefold() not in {"rango a", "rango b", "rango c"}:
                 return value
     return None
 
@@ -160,7 +202,7 @@ def extract_labeled_value(profile_text: str, aliases: tuple[str, ...]):
 def as_number(value):
     if value is None:
         return None
-    digits = re.sub(r"[^\d]", "", value)
+    digits = re.sub(r"[^\d]", "", str(value))
     return int(digits) if digits else None
 
 
@@ -169,41 +211,45 @@ def extract_user(post):
     if not profile:
         return None
 
-    name = author_name(post, profile)
-    if not name:
+    header_id, header_name = linked_author(post)
+    profile_id, profile_name = profile_author(profile)
+
+    # No mezclar datos si el encabezado y el perfil pertenecen a usuarios distintos.
+    if header_id and profile_id and header_id != profile_id:
+        print(
+            f"Aviso: ID de autor no coincide con el perfil "
+            f"(encabezado={header_id}, perfil={profile_id}, post_id={post.get('id')!r}); se omite.",
+            file=sys.stderr,
+        )
         return None
 
-    profile_text = clean(profile.get_text(" ", strip=True))
-    image_values = []
-    for image in profile.select("img[alt], img[title]"):
-        value = clean(image.get("alt") or image.get("title") or "")
-        if value and value.casefold() != name.casefold() and value.casefold() not in {"online", "offline"}:
-            if value not in image_values:
-                image_values.append(value)
+    user_id = header_id or profile_id
+    name = header_name or profile_name
+    if not name:
+        return None
+    if header_name and profile_name and header_name.casefold() != profile_name.casefold():
+        print(
+            f"Aviso: nombre de encabezado y perfil no coincide "
+            f"({header_name!r} / {profile_name!r}, post_id={post.get('id')!r}); "
+            "se conserva el nombre del encabezado.",
+            file=sys.stderr,
+        )
 
-    race = extract_labeled_value(profile_text, LABELS["raza"])
-    character_class = extract_labeled_value(profile_text, LABELS["clase"])
-    sex = extract_labeled_value(profile_text, LABELS["sexo"])
-
-    # Los iconos de atributos del perfil aparecen como imágenes:
-    # raza, clase y sexo. Los atributos alt/title contienen sus nombres.
-    if race is None and len(image_values) >= 1:
-        race = image_values[0]
-    if character_class is None and len(image_values) >= 2:
-        character_class = image_values[1]
-    if sex is None and len(image_values) >= 3:
-        sex = image_values[2]
-
-    messages_match = re.search(r"\b(?:mensajes|posts|publicaciones)\s*[:：]\s*([\d.,]+)", profile_text, re.I)
-    coins_match = re.search(r"\b(?:monedas|moneda|coins)\s*[:：]\s*([\d.,]+)", profile_text, re.I)
+    dd = profile_data_dd(profile)
+    race = first_unlabeled_attribute_image(dd)
+    character_class = label_value(dd, LABELS["clase"])
+    sex = label_value(dd, LABELS["sexo"])
+    messages = label_value(dd, LABELS["mensajes"])
+    coins = label_value(dd, LABELS["monedas"])
 
     return {
+        "id_foro": user_id,
         "nombre": name,
         "raza": race,
         "clase": character_class,
         "sexo": sex,
-        "mensajes": as_number(messages_match.group(1)) if messages_match else None,
-        "monedas": as_number(coins_match.group(1)) if coins_match else None,
+        "mensajes": as_number(messages),
+        "monedas": as_number(coins),
     }
 
 
@@ -269,7 +315,7 @@ def main():
                 )
                 continue
             # Si hay más de una inscripción del mismo usuario, prevalece la última leída.
-            users[user["nombre"].casefold()] = user
+            users[user.get("id_foro") or user["nombre"].casefold()] = user
             print(f"  Inscripción detectada: {user['nombre']}")
 
         for next_start in next_topic_pages(soup, url):
