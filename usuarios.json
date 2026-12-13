@@ -1,10 +1,10 @@
 {
-  "actualizado": "2026-12-13T04:10:00+00:00",
+  "actualizado": null,
   "tema": "https://academialegacy.activoforo.com/t5482-lista-oficial-de-usuarios",
   "paginas_consultadas": 1,
-  "publicaciones_leidas": 2,
-  "total_usuarios": 2,
-  "nota": "Datos comprobados en las dos publicaciones del tema oficial. La automatización queda configurada para futuras sincronizaciones.",
+  "publicaciones_leidas": 1,
+  "total_usuarios": 1,
+  "nota": "Registro inicial conservado. La sincronización automática debe validar el HTML real del tema antes de sustituir estos datos.",
   "usuarios": [
     {
       "nombre": "Jellal Fernandes",
@@ -12,14 +12,6 @@
       "clase": "Elementalista",
       "mensajes": 766,
       "monedas": 7507,
-      "sexo": "Masculino"
-    },
-    {
-      "nombre": "Diluc",
-      "raza": "Vampiro",
-      "clase": "Luchador",
-      "mensajes": 31,
-      "monedas": 113,
       "sexo": "Masculino"
     }
   ]
