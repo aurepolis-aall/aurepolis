@@ -145,9 +145,13 @@ def profile_author(profile):
 
 
 def profile_data_dd(profile):
-    """Obtiene el dd de atributos, no los dd vacíos ni los iconos del pie."""
+    """Prioriza el dd que contiene etiquetas de estadísticas y atributos."""
     for dd in profile.select("dd"):
-        if dd.select_one("span.label") or dd.select_one("img[alt], img[title]"):
+        if dd.select_one("span.label"):
+            return dd
+    # Respaldo para plantillas sin etiquetas: evitar elegir dd vacíos.
+    for dd in profile.select("dd"):
+        if dd.select_one("img[alt], img[title]"):
             return dd
     return None
 
