@@ -110,6 +110,25 @@
     .feed-composer label, .feed-login-dialog label { display:block; margin-bottom:7px; color:var(--muted); font-size:12px; }
     .feed-composer textarea, .feed-login-dialog input { width:100%; padding:11px 12px; border:1px solid var(--border); border-radius:9px; outline:none; background:var(--input); color:var(--text); font:inherit; font-size:13px; resize:vertical; }
     .feed-composer textarea:focus, .feed-login-dialog input:focus { border-color:var(--accent); }
+    .feed-toolbar { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+    .feed-toolbar button, .feed-toolbar select { min-height:34px; padding:5px 9px; border:1px solid var(--border); border-radius:7px; background:var(--surface-2); color:var(--text); cursor:pointer; }
+    .feed-editor { min-height:130px; max-height:420px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:9px; outline:none; background:var(--input); color:var(--text); font-size:14px; line-height:1.6; overflow-wrap:anywhere; }
+    .feed-editor:focus { border-color:var(--accent); }
+    .feed-editor:empty:before { content:attr(data-placeholder); color:var(--muted); pointer-events:none; }
+    .feed-media-tools { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin-top:10px; }
+    .feed-file-label { padding:8px 11px; border:1px solid var(--border); border-radius:8px; color:var(--text)!important; background:var(--surface-2); cursor:pointer; }
+    .feed-media-tools input[type=url] { flex:1 1 220px; min-width:0; min-height:36px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--input); color:var(--text); }
+    .feed-media-preview { display:flex; flex-wrap:wrap; gap:9px; margin-top:10px; }
+    .feed-media-item { position:relative; width:104px; height:86px; }
+    .feed-media-item img { width:100%; height:100%; margin:0; border:1px solid var(--border); border-radius:8px; object-fit:cover; }
+    .feed-media-item button { position:absolute; top:3px; right:3px; width:23px; height:23px; border:0; border-radius:50%; background:#111c; color:white; cursor:pointer; }
+    .feed-post-content { line-height:1.7; font-size:14px; overflow-wrap:anywhere; }
+    .feed-post-content p { margin:0 0 9px; white-space:normal; }
+    .feed-post-content img { max-width:100%; }
+    .feed-post-gallery { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:9px; margin-top:12px; }
+    .feed-post-gallery img { width:100%; max-height:360px; margin:0; object-fit:contain; background:var(--surface-2); cursor:zoom-in; }
+    .feed-image-viewer { position:fixed; inset:0; z-index:10002; display:grid; place-items:center; padding:20px; background:#000e; cursor:zoom-out; }
+    .feed-image-viewer img { max-width:96vw; max-height:92vh; object-fit:contain; }
     .feed-composer-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:10px; color:var(--muted); font-size:11px; }
     .feed-publish { border:1px solid var(--accent); border-radius:9px; padding:9px 14px; background:var(--accent); color:#171717; font-size:12px; font-weight:750; cursor:pointer; }
     .feed-publish:disabled { opacity:.55; cursor:wait; }
@@ -232,7 +251,23 @@
       </div>
       <section class="feed-composer" id="feed-composer" hidden>
         <label for="feed-body">Nueva publicación</label>
-        <textarea id="feed-body" maxlength="10000" rows="5" placeholder="¿Qué quieres compartir con la comunidad?"></textarea>
+        <div class="feed-toolbar" role="toolbar" aria-label="Formato del texto">
+          <button type="button" data-cmd="bold" title="Negrita"><b>B</b></button>
+          <button type="button" data-cmd="italic" title="Cursiva"><i>I</i></button>
+          <button type="button" data-cmd="underline" title="Subrayado"><u>U</u></button>
+          <select id="feed-font-size" aria-label="Tamaño de letra"><option value="3">Normal</option><option value="2">Pequeño</option><option value="4">Grande</option><option value="5">Muy grande</option></select>
+          <select id="feed-font-color" aria-label="Color de letra">
+            <option value="#edf1f7">Blanco</option><option value="#d6b878">Dorado</option><option value="#ff6b6b">Rojo</option><option value="#ff9f43">Naranjo</option><option value="#feca57">Amarillo</option><option value="#1dd1a1">Verde</option><option value="#54a0ff">Azul</option><option value="#c56cf0">Violeta</option>
+          </select>
+        </div>
+        <div id="feed-body" class="feed-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Texto de la publicación" data-placeholder="¿Qué quieres compartir con la comunidad?"></div>
+        <div class="feed-media-tools">
+          <label class="feed-file-label" for="feed-files">＋ Adjuntar imágenes</label>
+          <input id="feed-files" type="file" accept="image/*" multiple hidden>
+          <input id="feed-image-url" type="url" placeholder="Pega un enlace directo o de Imgur">
+          <button type="button" class="feed-refresh" id="feed-add-url">Añadir enlace</button>
+        </div>
+        <div id="feed-media-preview" class="feed-media-preview"></div>
         <div class="feed-composer-footer">
           <span id="feed-admin-label">Sesión de administrador</span>
           <button class="feed-publish" id="feed-publish" type="button">Publicar</button>
@@ -323,6 +358,107 @@
       const feedLoginSubmit = document.getElementById("feed-login-submit");
       const feedPublish = document.getElementById("feed-publish");
       const feedBody = document.getElementById("feed-body");
+      const feedFiles = document.getElementById("feed-files");
+      const feedImageUrl = document.getElementById("feed-image-url");
+      const feedMediaPreview = document.getElementById("feed-media-preview");
+      const feedPendingMedia = [];
+      document.querySelectorAll(".feed-toolbar [data-cmd]").forEach(button => button.addEventListener("click", () => {
+        feedBody.focus(); document.execCommand(button.dataset.cmd, false, null);
+      }));
+      document.getElementById("feed-font-size").addEventListener("change", event => {
+        feedBody.focus(); document.execCommand("fontSize", false, event.target.value);
+      });
+      document.getElementById("feed-font-color").addEventListener("change", event => {
+        feedBody.focus(); document.execCommand("foreColor", false, event.target.value);
+      });
+      function renderFeedMediaPreview() {
+        feedMediaPreview.replaceChildren();
+        feedPendingMedia.forEach((item,index) => {
+          const wrap=document.createElement("div"); wrap.className="feed-media-item";
+          const img=document.createElement("img"); img.src=item.preview || item.url; img.alt="Imagen adjunta";
+          const remove=document.createElement("button"); remove.type="button"; remove.textContent="×"; remove.setAttribute("aria-label","Quitar imagen");
+          remove.addEventListener("click",()=>{ if(item.preview) URL.revokeObjectURL(item.preview); feedPendingMedia.splice(index,1); renderFeedMediaPreview(); });
+          wrap.append(img,remove); feedMediaPreview.append(wrap);
+        });
+      }
+      function normalizeImageUrl(raw) {
+        let url; try { url=new URL(raw.trim()); } catch (_) { throw new Error("El enlace no es una URL válida."); }
+        if (url.protocol !== "https:") throw new Error("Por seguridad, las imágenes externas deben usar HTTPS.");
+        if (/(^|\\.)imgur\\.com$/i.test(url.hostname) && !/^i\\.imgur\\.com$/i.test(url.hostname)) {
+          const parts=url.pathname.split("/").filter(Boolean);
+          if (parts[0] === "a" || parts[0] === "gallery" || parts[0] === "t") throw new Error("Los álbumes y páginas de galería de Imgur no son enlaces a una sola imagen. Pega el enlace directo de la imagen.");
+          const id=(parts[0]||"").replace(/\\.(jpg|jpeg|png|gif|webp|avif)$/i,"");
+          if (!/^[a-zA-Z0-9]+$/.test(id)) throw new Error("No pude identificar la imagen de Imgur. Usa el enlace directo i.imgur.com.");
+          url=new URL("https://i.imgur.com/"+id+".jpg");
+        }
+        if (!/^https:\\/\\//i.test(url.href)) throw new Error("Enlace no compatible.");
+        return url.href;
+      }
+      document.getElementById("feed-add-url").addEventListener("click",()=>{
+        try {
+          const url=normalizeImageUrl(feedImageUrl.value);
+          if(feedPendingMedia.length>=10) throw new Error("Puedes adjuntar hasta 10 imágenes por publicación.");
+          feedPendingMedia.push({url,kind:"external"}); feedImageUrl.value=""; renderFeedMediaPreview();
+        } catch(err) { feedStatus.textContent=err.message; }
+      });
+      feedFiles.addEventListener("change",()=>{
+        const files=[...feedFiles.files];
+        for(const file of files) {
+          if(!file.type.startsWith("image/")) { feedStatus.textContent="Solo puedes adjuntar archivos de imagen."; continue; }
+          if(file.size>8*1024*1024) { feedStatus.textContent="Cada imagen debe pesar como máximo 8 MB."; continue; }
+          if(feedPendingMedia.length>=10) { feedStatus.textContent="Puedes adjuntar hasta 10 imágenes por publicación."; break; }
+          feedPendingMedia.push({file,kind:"upload",preview:URL.createObjectURL(file)});
+        }
+        feedFiles.value=""; renderFeedMediaPreview();
+      });
+      function sanitizeFeedHtml(input) {
+        const doc=new DOMParser().parseFromString("<div>"+String(input||"")+"</div>","text/html");
+        const allowed=new Set(["DIV","P","BR","STRONG","B","EM","I","U","SPAN","FONT","UL","OL","LI","BLOCKQUOTE"]);
+        function clean(node) {
+          [...node.childNodes].forEach(child=>{
+            if(child.nodeType===Node.TEXT_NODE) return;
+            if(child.nodeType!==Node.ELEMENT_NODE) { child.remove(); return; }
+            if(!allowed.has(child.tagName)) { child.replaceWith(...child.childNodes); return; }
+            [...child.attributes].forEach(attr=>{
+              if(child.tagName==="SPAN" && attr.name==="style") {
+                const color=(child.style.color||"").trim();
+                const size=(child.style.fontSize||"").trim();
+                child.removeAttribute("style");
+                const safeColor=/^(#[0-9a-f]{3,8}|rgb\\([0-9 ,.%]+\\))$/i.test(color)?color:"";
+                const safeSize=/^(10|11|12|13|14|16|18|20|24|28|32)px$/.test(size)?size:"";
+                if(safeColor||safeSize) child.setAttribute("style",[safeColor?"color:"+safeColor:"",safeSize?"font-size:"+safeSize:""].filter(Boolean).join(";"));
+              } else if(child.tagName==="FONT" && attr.name==="color") {
+                if(!/^#[0-9a-f]{3,8}$/i.test(attr.value)) child.removeAttribute(attr.name);
+              } else child.removeAttribute(attr.name);
+            });
+            clean(child);
+          });
+        }
+        clean(doc.body.firstElementChild);
+        return doc.body.firstElementChild.innerHTML;
+      }
+      async function uploadFeedImage(item) {
+        if(item.kind==="external") return {url:item.url,kind:"external"};
+        const file=item.file;
+        const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_").slice(-90)||"imagen";
+        const key=feedAdminUser.id+"/"+Date.now()+"-"+Math.random().toString(36).slice(2)+"-"+safeName;
+        const response=await fetch(SUPABASE_URL+"/storage/v1/object/feed-images/"+key.split("/").map(encodeURIComponent).join("/"),{
+          method:"POST",headers:{"apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+feedAccessToken,"Content-Type":file.type,"x-upsert":"false"},body:file
+        });
+        const result=await response.json().catch(()=>({}));
+        if(!response.ok) throw new Error(result.message||"No se pudo subir "+file.name+" (HTTP "+response.status+").");
+        return {url:SUPABASE_URL+"/storage/v1/object/public/feed-images/"+key.split("/").map(encodeURIComponent).join("/"),kind:"upload"};
+      }
+      function showFeedImage(url,alt) {
+        const viewer=document.createElement("div"); viewer.className="feed-image-viewer";
+        const img=document.createElement("img"); img.src=url; img.alt=alt||"Imagen ampliada";
+        viewer.append(img); viewer.addEventListener("click",()=>viewer.remove()); document.body.append(viewer);
+      }
+      function renderFeedContent(container,html) {
+        container.className="feed-post-content";
+        container.innerHTML=sanitizeFeedHtml(html);
+      }
+
       const feedLogout = document.getElementById("feed-logout");
       function setFeedAdmin(user) {
         feedAdminUser = user;
@@ -382,26 +518,25 @@
         await loadFeed();
       });
       feedPublish.addEventListener("click", async () => {
-        const body = feedBody.value.trim();
-        if (!body || !feedAccessToken || !feedAdminUser) return;
-        feedPublish.disabled = true;
-        feedStatus.textContent = "Publicando…";
+        const html=sanitizeFeedHtml(feedBody.innerHTML).trim();
+        const plain=feedBody.innerText.trim();
+        if (!plain && !feedPendingMedia.length) { feedStatus.textContent="Escribe algo o adjunta una imagen."; return; }
+        if (!feedAccessToken || !feedAdminUser) return;
+        feedPublish.disabled=true; feedStatus.textContent="Preparando publicación…";
         try {
-          const response = await fetch(SUPABASE_URL + "/rest/v1/feed_posts", {
-            method:"POST",
-            headers:{"Content-Type":"application/json","Prefer":"return=representation","apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer " + feedAccessToken},
-            body:JSON.stringify({body,created_by:feedAdminUser.id,published:true})
+          const media=[];
+          for(const item of feedPendingMedia) { media.push(await uploadFeedImage(item)); }
+          const body=plain || " ";
+          const response=await fetch(SUPABASE_URL+"/rest/v1/feed_posts",{
+            method:"POST",headers:{"Content-Type":"application/json","Prefer":"return=representation","apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+feedAccessToken},
+            body:JSON.stringify({body,content_html:html,media,image_path:media[0]?.url||null,created_by:feedAdminUser.id,published:true})
           });
-          const result = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(result.message || result.details || ("No se pudo publicar (HTTP " + response.status + ")."));
-          feedBody.value = "";
-          await loadFeed();
-          feedStatus.textContent = "Publicación publicada correctamente.";
-        } catch (err) {
-          feedStatus.textContent = err.message;
-        } finally {
-          feedPublish.disabled = false;
-        }
+          const result=await response.json().catch(()=>({}));
+          if(!response.ok) throw new Error(result.message||result.details||("No se pudo publicar (HTTP "+response.status+")."));
+          feedBody.innerHTML=""; feedPendingMedia.forEach(x=>{if(x.preview)URL.revokeObjectURL(x.preview);}); feedPendingMedia.splice(0); renderFeedMediaPreview();
+          await loadFeed(); feedStatus.textContent="Publicación publicada correctamente.";
+        } catch(err) { feedStatus.textContent=err.message; }
+        finally { feedPublish.disabled=false; }
       });
       function formatFeedDate(value) {
         const date = new Date(value);
@@ -409,96 +544,64 @@
         return new Intl.DateTimeFormat("es-CL", { dateStyle:"medium", timeStyle:"short" }).format(date);
       }
       async function loadFeed() {
-        feedStatus.textContent = "Cargando publicaciones…";
-        feedRefresh.disabled = true;
+        feedStatus.textContent="Cargando publicaciones…"; feedRefresh.disabled=true;
         try {
-          const url = SUPABASE_URL + "/rest/v1/feed_posts?select=id,body,image_path,created_at&published=eq.true&order=created_at.desc&limit=50";
-          const response = await fetch(url, {
-            headers: {
-              "apikey": SUPABASE_PUBLISHABLE_KEY,
-              "Authorization": "Bearer " + SUPABASE_PUBLISHABLE_KEY
-            },
-            cache:"no-store"
-          });
-          const payload = await response.json().catch(() => []);
-          if (!response.ok) throw new Error(payload.message || payload.error || ("HTTP " + response.status));
+          const url=SUPABASE_URL+"/rest/v1/feed_posts?select=id,body,content_html,media,image_path,created_at&published=eq.true&order=created_at.desc&limit=50";
+          const response=await fetch(url,{headers:{"apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+(feedAccessToken||SUPABASE_PUBLISHABLE_KEY)},cache:"no-store"});
+          const payload=await response.json().catch(()=>[]);
+          if(!response.ok) throw new Error(payload.message||payload.error||("HTTP "+response.status));
           feedPosts.replaceChildren();
-          payload.forEach(post => {
-            const article = document.createElement("article");
-            article.className = "feed-post";
-            article.dataset.postId = post.id;
-            const time = document.createElement("time");
-            time.dateTime = post.created_at || "";
-            time.textContent = formatFeedDate(post.created_at);
-            const body = document.createElement("p");
-            body.textContent = post.body || "";
-            article.append(time, body);
-            if (post.image_path && /^https:\/\//i.test(post.image_path)) {
-              const img = document.createElement("img");
-              img.src = post.image_path;
-              img.alt = "Imagen de la publicación";
-              img.loading = "lazy";
-              article.appendChild(img);
-            }
-            if (feedAccessToken && feedAdminUser) {
-              const controls = document.createElement("div");
-              controls.className = "feed-post-admin";
-              const edit = document.createElement("button");
-              edit.type = "button";
-              edit.className = "feed-post-delete";
-              edit.textContent = "Editar";
-              edit.addEventListener("click", async () => {
-                const revised = prompt("Editar publicación:", post.body || "");
-                if (revised === null) return;
-                if (!revised.trim()) { feedStatus.textContent = "La publicación no puede quedar vacía."; return; }
-                edit.disabled = true;
-                try {
-                  const updated = await fetch(SUPABASE_URL + "/rest/v1/feed_posts?id=eq." + encodeURIComponent(post.id), {
-                    method:"PATCH",
-                    headers:{"Content-Type":"application/json","Prefer":"return=minimal","apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer " + feedAccessToken},
-                    body:JSON.stringify({body:revised.trim(),updated_at:new Date().toISOString()})
-                  });
-                  if (!updated.ok) throw new Error("No se pudo editar (HTTP " + updated.status + ").");
-                  await loadFeed();
-                  feedStatus.textContent = "Publicación actualizada.";
-                } catch (err) {
-                  feedStatus.textContent = err.message;
-                  edit.disabled = false;
-                }
+          payload.forEach(post=>{
+            const article=document.createElement("article"); article.className="feed-post"; article.dataset.postId=post.id;
+            const time=document.createElement("time"); time.dateTime=post.created_at||""; time.textContent=formatFeedDate(post.created_at);
+            const body=document.createElement("div"); renderFeedContent(body,post.content_html||post.body||"");
+            article.append(time,body);
+            const media=Array.isArray(post.media)?post.media.slice(0,10):[];
+            if(!media.length && post.image_path && /^https:\\/\\//i.test(post.image_path)) media.push({url:post.image_path});
+            if(media.length) {
+              const gallery=document.createElement("div"); gallery.className="feed-post-gallery";
+              media.forEach(item=>{
+                const imageUrl=typeof item==="string"?item:item.url;
+                if(!imageUrl||!/^https:\\/\\//i.test(imageUrl)) return;
+                const img=document.createElement("img"); img.src=imageUrl; img.alt="Imagen de la publicación"; img.loading="lazy";
+                img.addEventListener("click",()=>showFeedImage(imageUrl,img.alt));
+                img.addEventListener("error",()=>{img.alt="No se pudo cargar esta imagen";});
+                gallery.append(img);
               });
-              const remove = document.createElement("button");
-              remove.type = "button";
-              remove.className = "feed-post-delete";
-              remove.textContent = "Eliminar publicación";
-              remove.addEventListener("click", async () => {
-                if (!confirm("¿Eliminar esta publicación del Feed?")) return;
-                remove.disabled = true;
-                try {
-                  const deleted = await fetch(SUPABASE_URL + "/rest/v1/feed_posts?id=eq." + encodeURIComponent(post.id), {
-                    method:"DELETE",
-                    headers:{"apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer " + feedAccessToken}
-                  });
-                  if (!deleted.ok) throw new Error("No se pudo eliminar (HTTP " + deleted.status + ").");
-                  await loadFeed();
-                } catch (err) {
-                  feedStatus.textContent = err.message;
-                  remove.disabled = false;
-                }
-              });
-              controls.append(edit, remove);
-              article.appendChild(controls);
+              if(gallery.childNodes.length) article.append(gallery);
             }
-            feedPosts.appendChild(article);
+            if(feedAccessToken&&feedAdminUser) {
+              const controls=document.createElement("div"); controls.className="feed-post-admin";
+              const edit=document.createElement("button"); edit.type="button"; edit.className="feed-post-delete"; edit.textContent="Editar texto";
+              edit.addEventListener("click",async()=>{
+                const revised=prompt("Editar publicación (se guardará como texto sin formato):",post.body||"");
+                if(revised===null)return; if(!revised.trim()){feedStatus.textContent="La publicación no puede quedar vacía.";return;}
+                edit.disabled=true;
+                try {
+                  const updated=await fetch(SUPABASE_URL+"/rest/v1/feed_posts?id=eq."+encodeURIComponent(post.id),{
+                    method:"PATCH",headers:{"Content-Type":"application/json","Prefer":"return=minimal","apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+feedAccessToken},
+                    body:JSON.stringify({body:revised.trim(),content_html:null,updated_at:new Date().toISOString()})
+                  });
+                  if(!updated.ok)throw new Error("No se pudo editar (HTTP "+updated.status+").");
+                  await loadFeed(); feedStatus.textContent="Publicación actualizada.";
+                } catch(err){feedStatus.textContent=err.message;edit.disabled=false;}
+              });
+              const remove=document.createElement("button"); remove.type="button"; remove.className="feed-post-delete"; remove.textContent="Eliminar publicación";
+              remove.addEventListener("click",async()=>{
+                if(!confirm("¿Eliminar esta publicación del Feed?"))return; remove.disabled=true;
+                try {
+                  const deleted=await fetch(SUPABASE_URL+"/rest/v1/feed_posts?id=eq."+encodeURIComponent(post.id),{method:"DELETE",headers:{"apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer "+feedAccessToken}});
+                  if(!deleted.ok)throw new Error("No se pudo eliminar (HTTP "+deleted.status+").");
+                  await loadFeed();
+                } catch(err){feedStatus.textContent=err.message;remove.disabled=false;}
+              });
+              controls.append(edit,remove); article.append(controls);
+            }
+            feedPosts.append(article);
           });
-          feedStatus.textContent = payload.length
-            ? payload.length + (payload.length === 1 ? " publicación" : " publicaciones")
-            : "Todavía no hay publicaciones. Cuando se publique la primera, aparecerá aquí.";
-        } catch (err) {
-          feedStatus.textContent = "No se pudo cargar el Feed: " + err.message;
-          console.error("Error al cargar Feed:", err);
-        } finally {
-          feedRefresh.disabled = false;
-        }
+          feedStatus.textContent=payload.length?payload.length+(payload.length===1?" publicación":" publicaciones"):"Todavía no hay publicaciones. Cuando se publique la primera, aparecerá aquí.";
+        } catch(err){feedStatus.textContent="No se pudo cargar el Feed: "+err.message;console.error("Error al cargar Feed:",err);}
+        finally{feedRefresh.disabled=false;}
       }
       feedRefresh.addEventListener("click", loadFeed);
       loadFeed();
