@@ -81,6 +81,7 @@
     .stat { display:inline-flex; align-items:center; gap:6px; }
     .stat strong { color:var(--text); font-weight:650; }
     .empty, .message { padding:25px 16px; border:1px solid var(--border); border-radius:12px; color:var(--muted); background:var(--surface); text-align:center; font-size:13px; }
+    .character-message { margin:13px 0 0 32px; padding:10px 12px; border-left:2px solid var(--accent); border-radius:0 8px 8px 0; background:var(--surface-2); color:var(--text); font-size:13px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
     .message.error { color:#d87979; }
     [hidden] { display:none !important; }
     @media (max-width:650px) {
@@ -131,6 +132,7 @@
       const empty = document.getElementById("empty");
       const error = document.getElementById("error");
       let users = [];
+      let userMessages = {};
 
       function setTheme(theme) {
         root.dataset.theme = theme;
@@ -221,6 +223,13 @@
           stats.append(messages, coins);
 
           card.append(nameLine, identity, stats);
+          const customMessage = normalize(userMessages[normalize(user.nombre).toLocaleLowerCase("es-CL")]);
+          if (customMessage) {
+            const note = document.createElement("p");
+            note.className = "character-message";
+            note.textContent = customMessage;
+            card.appendChild(note);
+          }
           list.appendChild(card);
         });
         count.textContent = filtered.length === users.length
@@ -236,6 +245,17 @@
           const data = await response.json();
           if (!data || !Array.isArray(data.usuarios)) throw new Error("Formato de usuarios.json no válido");
           users = data.usuarios;
+          try {
+            const messagesResponse = await fetch("./mensajes.json", { cache:"no-store" });
+            if (messagesResponse.ok) {
+              const messagesData = await messagesResponse.json();
+              if (messagesData && messagesData.mensajes && typeof messagesData.mensajes === "object") {
+                userMessages = messagesData.mensajes;
+              }
+            }
+          } catch (_) {
+            userMessages = {};
+          }
           fillFilter(raceFilter, users.map(user => user.raza), "Todas las razas");
           fillFilter(classFilter, users.map(user => user.clase), "Todas las clases");
           fillFilter(sexFilter, users.map(user => user.sexo), "Todos los sexos");
