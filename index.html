@@ -279,19 +279,21 @@
         adminLoginButton.disabled = true;
         adminStatusText("Verificando acceso...");
         try {
-          // El Worker debe tener habilitada la ruta POST /admin/verify.
-          const response = await fetch(ADMIN_ENDPOINT + "/admin/verify", {
+          // Comprobación de contraseña usando la validación existente del Worker.
+          // El cuerpo vacío provoca un 400 esperado si la contraseña es correcta;
+          // una contraseña incorrecta devuelve 401 antes de validar los datos.
+          const response = await fetch(ADMIN_ENDPOINT + "/admin/mensaje", {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
               "Authorization": "Bearer " + password
             },
-            body: "{}",
+            body: JSON.stringify({ usuario: "", mensaje: "" }),
             cache: "no-store"
           });
           const result = await response.json().catch(() => ({}));
-          if (!response.ok || !result.success) {
-            throw new Error(result.error || "Contraseña incorrecta.");
+          if (response.status !== 400 || !String(result.error || "").startsWith("Datos inválidos")) {
+            throw new Error(response.status === 401 ? "Contraseña incorrecta." : (result.error || "No se pudo verificar el acceso."));
           }
           adminCredential = password;
           adminLogin.hidden = true;
