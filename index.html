@@ -103,6 +103,34 @@
     .admin-status.success { color:#72c99a; }
     .admin-user-summary { margin-top:12px; padding:10px 12px; border-radius:9px; background:var(--surface-2); color:var(--muted); font-size:12px; }
 
+
+    .tab-panel { min-height: 55vh; }
+    .feed-empty, .chat-empty {
+      display:grid; place-items:center; min-height:260px; padding:28px 20px;
+      border:1px solid var(--border); border-radius:14px; background:var(--surface);
+      color:var(--muted); text-align:center; line-height:1.6; font-size:13px;
+    }
+    .feed-empty strong, .chat-empty strong { display:block; margin-bottom:7px; color:var(--text); font-size:16px; }
+    .bottom-nav {
+      position:fixed; z-index:15; left:50%; bottom:0; transform:translateX(-50%);
+      display:grid; grid-template-columns:repeat(3,1fr); gap:5px;
+      width:min(760px,100%); padding:9px 12px calc(9px + env(safe-area-inset-bottom));
+      border:1px solid var(--border); border-bottom:0; border-radius:16px 16px 0 0;
+      background:color-mix(in srgb, var(--surface) 94%, transparent);
+      box-shadow:0 -8px 30px rgba(0,0,0,.18); backdrop-filter:blur(16px);
+    }
+    .nav-tab {
+      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+      min-height:52px; border:1px solid transparent; border-radius:11px;
+      background:transparent; color:var(--muted); cursor:pointer; font-size:11px; font-weight:650;
+    }
+    .nav-tab .nav-icon { font-size:19px; line-height:1; }
+    .nav-tab[aria-selected="true"] {
+      border-color:color-mix(in srgb, var(--accent) 38%, var(--border));
+      background:var(--surface-2); color:var(--accent);
+    }
+    body { padding-bottom:calc(88px + env(safe-area-inset-bottom)); }
+
     [hidden] { display:none !important; }
     @media (max-width:650px) {
       .shell { width:calc(100% - 24px); padding-top:23px; }
@@ -162,7 +190,17 @@
       </section>
     </div>
 
-    <section aria-label="Buscar y filtrar personajes">
+    <section id="panel-feed" class="tab-panel" aria-label="Feed">
+      <div class="feed-empty">
+        <div>
+          <strong>Feed de Academia Legacy</strong>
+          Las publicaciones de la comunidad aparecerán aquí.
+          <br>El espacio está preparado para conectar Supabase.
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-list" class="tab-panel" aria-label="Buscar y filtrar personajes" hidden>
       <div class="filters">
         <input class="search" id="search" type="search" placeholder="Buscar personaje…" autocomplete="off" aria-label="Buscar personaje">
         <select id="filter-race" aria-label="Filtrar por raza"><option value="">Todas las razas</option></select>
@@ -174,6 +212,27 @@
       <div class="empty" id="empty" hidden>No se encontraron personajes con esos filtros.</div>
       <div class="message error" id="error" hidden>No se pudo cargar la lista de usuarios.</div>
     </section>
+
+    <section id="panel-chat" class="tab-panel" aria-label="Chat general" hidden>
+      <div class="chat-empty">
+        <div>
+          <strong>Chat general</strong>
+          La sala de conversación de Academia Legacy estará disponible en una próxima etapa.
+        </div>
+      </div>
+    </section>
+
+    <nav class="bottom-nav" aria-label="Navegación principal">
+      <button class="nav-tab" type="button" data-tab="feed" aria-controls="panel-feed" aria-selected="true">
+        <span class="nav-icon" aria-hidden="true">▤</span><span>Feed</span>
+      </button>
+      <button class="nav-tab" type="button" data-tab="list" aria-controls="panel-list" aria-selected="false">
+        <span class="nav-icon" aria-hidden="true">♙</span><span>Lista</span>
+      </button>
+      <button class="nav-tab" type="button" data-tab="chat" aria-controls="panel-chat" aria-selected="false">
+        <span class="nav-icon" aria-hidden="true">☏</span><span>Chat general</span>
+      </button>
+    </nav>
   </main>
 
   <script>
@@ -190,6 +249,25 @@
       const error = document.getElementById("error");
       let users = [];
       let userMessages = {};
+
+      // Navegación inferior entre Feed, Lista y Chat general.
+      const tabButtons = [...document.querySelectorAll(".nav-tab")];
+      const tabPanels = {
+        feed: document.getElementById("panel-feed"),
+        list: document.getElementById("panel-list"),
+        chat: document.getElementById("panel-chat")
+      };
+      tabButtons.forEach(button => {
+        button.addEventListener("click", () => {
+          const selected = button.dataset.tab;
+          Object.entries(tabPanels).forEach(([name, panel]) => {
+            panel.hidden = name !== selected;
+          });
+          tabButtons.forEach(item => {
+            item.setAttribute("aria-selected", String(item === button));
+          });
+        });
+      });
 
       const ADMIN_ENDPOINT = "https://legacy-mensajes.kazsutherland89.workers.dev";
       const adminOpen = document.getElementById("admin-open");
