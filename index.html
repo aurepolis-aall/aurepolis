@@ -325,20 +325,26 @@
         adminCharCount.textContent = adminMessage.value.length + " / 240 caracteres";
       });
       adminSave.addEventListener("click", async () => {
-        if (!adminUser.value) {
+        const usuario = adminUser.value.trim();
+        const mensaje = adminMessage.value.trim();
+
+        if (!usuario) {
           adminStatusText("Selecciona un usuario.", "error");
           return;
         }
+
         adminSave.disabled = true;
         adminStatusText("Guardando mensaje en GitHub...");
+
         try {
-          const result = await adminRequest("/admin/mensaje", {
-            usuario: adminUser.value,
-            mensaje: adminMessage.value.trim()
-          });
-          const key = result.usuario.toLocaleLowerCase("es-CL");
-          if (result.mensaje) userMessages[key] = result.mensaje;
+          // La respuesta del Worker puede no repetir usuario/mensaje.
+          // Usamos los mismos valores enviados para actualizar la tarjeta.
+          await adminRequest("/admin/mensaje", { usuario, mensaje });
+
+          const key = usuario.toLocaleLowerCase("es-CL");
+          if (mensaje) userMessages[key] = mensaje;
           else delete userMessages[key];
+
           render();
           showSelectedMessage();
           adminStatusText("Mensaje guardado correctamente en GitHub.", "success");
@@ -348,19 +354,22 @@
           adminSave.disabled = false;
         }
       });
+
       adminDelete.addEventListener("click", async () => {
-        if (!adminUser.value) {
+        const usuario = adminUser.value.trim();
+
+        if (!usuario) {
           adminStatusText("Selecciona un usuario.", "error");
           return;
         }
+
         adminDelete.disabled = true;
         adminStatusText("Eliminando mensaje...");
+
         try {
-          const result = await adminRequest("/admin/mensaje", {
-            usuario: adminUser.value,
-            mensaje: ""
-          });
-          delete userMessages[result.usuario.toLocaleLowerCase("es-CL")];
+          await adminRequest("/admin/mensaje", { usuario, mensaje: "" });
+
+          delete userMessages[usuario.toLocaleLowerCase("es-CL")];
           adminMessage.value = "";
           render();
           showSelectedMessage();
