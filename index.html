@@ -501,13 +501,36 @@
               );
             }
 
-            if (
-              messagesData &&
-              messagesData.mensajes &&
+            // Acepta tanto la respuesta envuelta ({ mensajes: {...} })
+            // como un mapa directo ({ "nombre del usuario": "mensaje" }).
+            const wrappedMessages =
+              messagesData && messagesData.mensajes &&
               typeof messagesData.mensajes === "object" &&
               !Array.isArray(messagesData.mensajes)
+                ? messagesData.mensajes
+                : messagesData && messagesData.messages &&
+                  typeof messagesData.messages === "object" &&
+                  !Array.isArray(messagesData.messages)
+                  ? messagesData.messages
+                  : null;
+
+            const receivedMessages = wrappedMessages || messagesData;
+
+            if (
+              receivedMessages &&
+              typeof receivedMessages === "object" &&
+              !Array.isArray(receivedMessages)
             ) {
-              userMessages = messagesData.mensajes;
+              const normalizedMessages = Object.create(null);
+
+              Object.entries(receivedMessages).forEach(([name, message]) => {
+                const key = normalize(name).toLocaleLowerCase("es-CL");
+                const value = normalize(message);
+
+                if (key && value) normalizedMessages[key] = value;
+              });
+
+              userMessages = normalizedMessages;
             } else {
               throw new Error("El Worker devolvió un formato de mensajes no válido.");
             }
