@@ -485,10 +485,10 @@
           if (!data || !Array.isArray(data.usuarios)) throw new Error("Formato de usuarios.json no válido");
           users = data.usuarios;
           try {
-            // mensajes.json se publica junto a usuarios.json en GitHub Pages.
-            // El Worker sigue gestionando el guardado y la eliminación desde el panel,
-            // pero la lectura pública se hace desde el mismo origen que esta página.
-            const messagesResponse = await fetch("./mensajes.json", {
+            // Leer los mensajes directamente desde el Worker evita depender
+            // de una copia de mensajes.json que GitHub Pages puede servir desactualizada.
+            // El Worker sigue gestionando guardado y eliminación; aquí solo leemos.
+            const messagesResponse = await fetch(ADMIN_ENDPOINT + "/mensajes", {
               method: "GET",
               cache: "no-store"
             });
