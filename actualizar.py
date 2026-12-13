@@ -119,29 +119,60 @@ def user_id_from_href(href: str):
 
 
 def linked_author(post):
-    """El encabezado p.author es la fuente primaria del autor en Legacy."""
-    node = post.select_one("p.author a[href*='/u']")
-    if not node:
+    """Extrae el autor desde la cabecera, tolerando variaciones de plantilla."""
+    author = post.select_one("p.author")
+    if not author:
         return None, None
-    user_id = user_id_from_href(node.get("href", ""))
-    name_node = node.select_one("span.usr_grp_clr strong, span.usr_grp_clr, strong")
-    name = clean(name_node.get_text(" ", strip=True) if name_node else node.get_text(" ", strip=True))
-    return user_id, name
+
+    # Priorizar enlace de usuario, pero no exigir una URL con formato concreto.
+    node = author.select_one("a[href*='/u']") or author.select_one("a")
+    if node:
+        user_id = user_id_from_href(node.get("href", ""))
+        name_node = node.select_one("span.usr_grp_clr strong, span.usr_grp_clr, strong")
+        name = clean(name_node.get_text(" ", strip=True) if name_node else node.get_text(" ", strip=True))
+        if name and name.casefold() not in {"mensaje", "perfil", "ver perfil"}:
+            return user_id, name
+
+    # Respaldo para cabeceras donde el nombre está como texto y no como enlace.
+    text = clean(author.get_text(" ", strip=True))
+    match = re.search(r"\bpor\s+(.+?)(?:\s+(?:hoy|ayer|el\s+\d)|$)", text, re.I)
+    if match:
+        name = clean(match.group(1))
+        if name:
+            return None, name
+    return None, None
 
 
 def profile_author(profile):
+    """Lee el nombre del dt del perfil aunque ForoActivo cambie el enlace."""
     if not profile:
         return None, None
     dt = profile.select_one("dt")
     if not dt:
         return None, None
+
+    # El nombre puede estar en un enlace separado del enlace del avatar.
+    name_node = dt.select_one("span.usr_grp_clr strong, span.usr_grp_clr")
+    if not name_node:
+        name_node = dt.select_one("strong a, strong")
+    if not name_node:
+        links = dt.select("a")
+        for link in links:
+            value = clean(link.get_text(" ", strip=True))
+            if value and not link.select_one("img"):
+                name_node = link
+                break
+
+    name = clean(name_node.get_text(" ", strip=True)) if name_node else ""
     link = dt.select_one("a[href*='/u']")
-    if not link:
-        return None, None
-    user_id = user_id_from_href(link.get("href", ""))
-    name_node = dt.select_one("span.usr_grp_clr strong, span.usr_grp_clr, strong")
-    name = clean(name_node.get_text(" ", strip=True) if name_node else link.get_text(" ", strip=True))
-    return user_id, name
+    user_id = user_id_from_href(link.get("href", "")) if link else None
+
+    # Si el enlace del avatar solo contiene una imagen, no usar su alt como nombre
+    # salvo que el dt no tenga ningún texto identificable.
+    if not name:
+        image = dt.select_one("a img[alt]")
+        name = clean(image.get("alt", "")) if image else ""
+    return user_id, name or None
 
 
 def profile_data_dd(profile):
@@ -222,14 +253,21 @@ def extract_user(post):
     if header_id and profile_id and header_id != profile_id:
         print(
             f"Aviso: ID de autor no coincide con el perfil "
-            f"(encabezado={header_id}, perfil={profile_id}, post_id={post.get('id')!r}); se omite.",
+            f"(encabezado={header_id}, perfil={profile_id}, post_id={post.get('id')!r}); "
+            "se descartan los datos del perfil para no atribuir estadísticas a otra persona.",
             file=sys.stderr,
         )
-        return None
+        profile = None
+        profile_id, profile_name = None, None
 
     user_id = header_id or profile_id
     name = header_name or profile_name
     if not name:
+        print(
+            f"Aviso: no se pudo leer el nombre del autor ni del perfil "
+            f"(post_id={post.get('id')!r}, cabecera={header_name!r}, perfil={profile_name!r}).",
+            file=sys.stderr,
+        )
         return None
     if header_name and profile_name and header_name.casefold() != profile_name.casefold():
         print(
