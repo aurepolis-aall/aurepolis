@@ -102,7 +102,11 @@ def post_message(post) -> str:
 
 
 def profile_node(post):
-    return post.select_one(".postprofile, .post_profile, .post-author, .author")
+    # En ForoActivo/phpBB3 el perfil del autor suele ser un elemento dl.
+    return post.select_one(
+        "dl.postprofile, .postprofile, .post_profile, "
+        ".post-author, .author, .postprofile dl"
+    )
 
 
 def author_name(post, profile) -> str:
@@ -140,8 +144,8 @@ def extract_labeled_value(profile_text: str, aliases: tuple[str, ...]):
     next_label = "|".join(re.escape(alias) for alias in all_aliases)
     for alias in aliases:
         pattern = (
-            rf"(?im)(?:^|[\\n|•])\\s*{re.escape(alias)}\\s*[:：\\-]\\s*"
-            rf"(.*?)(?=\\s+(?:{next_label})\\s*[:：]|$)"
+            rf"\b{re.escape(alias)}\s*[:：]\s*"
+            rf"(.*?)(?=\s+(?:{next_label})\s*[:：]|$)"
         )
         match = re.search(pattern, profile_text)
         if match:
@@ -149,6 +153,7 @@ def extract_labeled_value(profile_text: str, aliases: tuple[str, ...]):
             if value:
                 return value
     return None
+
 
 def as_number(value):
     if value is None:
@@ -161,23 +166,25 @@ def extract_user(post):
     profile = profile_node(post)
     if not profile:
         return None
+
     name = author_name(post, profile)
     if not name:
         return None
-    profile_text = profile.get_text("\n", strip=True)
-    # ForoActivo representa a menudo raza, clase y sexo mediante imágenes;
-    # los valores están en los atributos alt/title, no en el texto visible.
+
+    profile_text = clean(profile.get_text(" ", strip=True))
     image_values = []
     for image in profile.select("img[alt], img[title]"):
         value = clean(image.get("alt") or image.get("title") or "")
-        if value and value.casefold() != name.casefold() and value not in image_values:
-            image_values.append(value)
+        if value and value.casefold() != name.casefold() and value.casefold() not in {"online", "offline"}:
+            if value not in image_values:
+                image_values.append(value)
 
     race = extract_labeled_value(profile_text, LABELS["raza"])
     character_class = extract_labeled_value(profile_text, LABELS["clase"])
     sex = extract_labeled_value(profile_text, LABELS["sexo"])
 
-    # Orden habitual del perfil de Legacy: raza, clase y sexo.
+    # Los iconos de atributos del perfil aparecen como imágenes:
+    # raza, clase y sexo. Los atributos alt/title contienen sus nombres.
     if race is None and len(image_values) >= 1:
         race = image_values[0]
     if character_class is None and len(image_values) >= 2:
@@ -185,13 +192,16 @@ def extract_user(post):
     if sex is None and len(image_values) >= 3:
         sex = image_values[2]
 
+    messages_match = re.search(r"\b(?:mensajes|posts|publicaciones)\s*[:：]\s*([\d.,]+)", profile_text, re.I)
+    coins_match = re.search(r"\b(?:monedas|moneda|coins)\s*[:：]\s*([\d.,]+)", profile_text, re.I)
+
     return {
         "nombre": name,
         "raza": race,
         "clase": character_class,
         "sexo": sex,
-        "mensajes": as_number(extract_labeled_value(profile_text, LABELS["mensajes"])),
-        "monedas": as_number(extract_labeled_value(profile_text, LABELS["monedas"])),
+        "mensajes": as_number(messages_match.group(1)) if messages_match else None,
+        "monedas": as_number(coins_match.group(1)) if coins_match else None,
     }
 
 
@@ -240,14 +250,21 @@ def main():
         html = fetch_page(session, url)
         soup = BeautifulSoup(html, "html.parser")
 
-        for post in post_nodes(soup):
+        posts = post_nodes(soup)
+        print(f"  Contenedores de publicaciones encontrados: {len(posts)}")
+        for post in posts:
             posts_read += 1
             message = post_message(post)
             if not re.fullmatch(r"presente\.?", message, flags=re.IGNORECASE):
                 continue
             user = extract_user(post)
             if not user:
-                print("Aviso: se encontró «Presente», pero no se pudo identificar el perfil; se omite.", file=sys.stderr)
+                profile = profile_node(post)
+                print(
+                    "Aviso: «Presente» detectado, pero no se pudo extraer el perfil "
+                    f"(perfil={'sí' if profile else 'no'}, post_id={post.get('id')!r}); se omite.",
+                    file=sys.stderr,
+                )
                 continue
             # Si hay más de una inscripción del mismo usuario, prevalece la última leída.
             users[user["nombre"].casefold()] = user
