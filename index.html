@@ -198,7 +198,7 @@
     .feed-empty strong, .chat-empty strong { display:block; margin-bottom:7px; color:var(--text); font-size:16px; }
     .bottom-nav {
       position:fixed; z-index:15; left:50%; bottom:0; transform:translateX(-50%);
-      display:grid; grid-template-columns:repeat(3,1fr); gap:5px;
+      display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px;
       width:min(760px,100%); min-height:72px; padding:9px 12px calc(9px + env(safe-area-inset-bottom));
       border:1px solid var(--border); border-bottom:0; border-radius:16px 16px 0 0;
       background:color-mix(in srgb, var(--surface) 94%, transparent);
@@ -270,6 +270,27 @@
         <p class="admin-status" id="admin-status" role="status" aria-live="polite"></p>
       </section>
     </div>
+
+    <section id="panel-forum" class="tab-panel" aria-label="Foro" hidden>
+      <div class="feed-heading">
+        <div>
+          <h2>Foro</h2>
+          <p>Academia Legacy · Foro de rol literario.</p>
+        </div>
+        <a class="feed-refresh" href="https://academialegacy.activoforo.com/" target="_blank" rel="noopener noreferrer" style="text-decoration:none">Abrir aparte ↗</a>
+      </div>
+      <div style="overflow:hidden;border:1px solid var(--border);border-radius:13px;background:var(--surface)">
+        <iframe
+          id="legacy-forum-frame"
+          title="Foro de Academia Legacy"
+          data-src="https://academialegacy.activoforo.com/"
+          loading="lazy"
+          referrerpolicy="strict-origin-when-cross-origin"
+          style="display:block;width:100%;height:calc(100vh - 190px);min-height:620px;border:0;background:white"
+        ></iframe>
+      </div>
+      <p class="feed-status" style="margin-top:9px">Si el foro no se muestra dentro de Academia Legacy, utiliza «Abrir aparte». Algunos foros bloquean la incrustación por motivos de seguridad.</p>
+    </section>
 
     <section id="panel-feed" class="tab-panel" aria-label="Feed">
       <div class="feed-heading">
@@ -388,6 +409,9 @@
     </section>
 
     <nav class="bottom-nav" aria-label="Navegación principal">
+      <button class="nav-tab" type="button" data-tab="forum" aria-controls="panel-forum" aria-selected="false">
+        <span class="nav-icon" aria-hidden="true">▣</span><span>Foro</span>
+      </button>
       <button class="nav-tab" type="button" data-tab="feed" aria-controls="panel-feed" aria-selected="true">
         <span class="nav-icon" aria-hidden="true">▤</span><span>Feed</span>
       </button>
@@ -684,10 +708,12 @@
       document.body.dataset.activeTab = "feed";
       const tabButtons = [...document.querySelectorAll(".nav-tab")];
       const tabPanels = {
+        forum: document.getElementById("panel-forum"),
         feed: document.getElementById("panel-feed"),
         list: document.getElementById("panel-list"),
         chat: document.getElementById("panel-chat")
       };
+      const forumFrame = document.getElementById("legacy-forum-frame");
       tabButtons.forEach(button => {
         button.addEventListener("click", () => {
           const selected = button.dataset.tab;
@@ -700,6 +726,9 @@
           });
           if (selected === "chat") startChat();
           else stopChatRealtime();
+          if (selected === "forum" && !forumFrame.src) {
+            forumFrame.src = forumFrame.dataset.src;
+          }
         });
       });
 
