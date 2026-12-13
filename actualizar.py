@@ -110,28 +110,30 @@ def profile_node(post):
 
 
 def author_name(post, profile) -> str:
-    if profile:
-        for selector in (
-            "dt a[href*='/u']", ".username a", "a.username", "strong a[href*='/u']",
-            "a[href*='/u']", ".name a", ".author-name"
-        ):
-            node = profile.select_one(selector)
-            if node:
-                value = clean(node.get_text(" ", strip=True))
-                if value:
-                    return value
-        for selector in ("dt strong", "dt", ".username", ".author-name"):
-            node = profile.select_one(selector)
-            if node:
-                value = clean(node.get_text(" ", strip=True))
-                if value:
-                    return value
-    for selector in (".post-author a", ".author a", "a[href*='/u']"):
-        node = post.select_one(selector)
-        if node:
+    # Primero buscar el enlace de perfil de usuario dentro del post.
+    for scope in (profile, post):
+        for node in scope.select("a[href*='/u'], a[href*='profile?mode=viewprofile'], a[href*='memberlist']"):
             value = clean(node.get_text(" ", strip=True))
-            if value:
+            if value and value.casefold() not in {"perfil", "ver perfil"}:
                 return value
+
+    # En el tema de Legacy el nombre aparece como texto del bloque de perfil,
+    # seguido por las imágenes de raza/clase/sexo y los contadores.
+    labels = ("raza", "clase", "sexo", "género", "genero", "mensajes", "monedas")
+    for value in profile.stripped_strings:
+        candidate = clean(value).strip(" :：-")
+        if not candidate:
+            continue
+        if any(candidate.casefold().startswith(label) for label in labels):
+            break
+        if candidate.casefold() not in {"online", "offline", "conectado", "desconectado"}:
+            return candidate
+
+    # Último recurso: autor indicado en la cabecera del mensaje.
+    for node in post.select(".author a, .post-author a, .posthead a, .post-header a"):
+        value = clean(node.get_text(" ", strip=True))
+        if value:
+            return value
     return ""
 
 
