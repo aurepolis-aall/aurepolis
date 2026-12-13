@@ -903,6 +903,17 @@
           .on("postgres_changes", {event:"DELETE",schema:"public",table:"chat_messages"}, payload => {
             if (payload.old && payload.old.id) chatRemoveMessage(payload.old.id);
           })
+          .on("postgres_changes", {event:"*",schema:"public",table:"chat_profiles"}, payload => {
+            if (payload.new && payload.new.user_id) {
+              chatProfiles.set(payload.new.user_id, payload.new);
+              chatRenderMessages();
+              if (payload.new.user_id === chatUser.id) {
+                chatProfileName.value = payload.new.character_name || "";
+                chatAvatarUrl.value = payload.new.avatar_url || "";
+                chatUpdateAvatarPreview();
+              }
+            }
+          })
           .subscribe(status => {
             if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") chatSetStatus("La conexión en tiempo real tuvo un problema. Vuelve a abrir la pestaña para reconectar.", true);
             else if (status === "SUBSCRIBED") chatSetStatus("Conectado al chat como " + chatDisplayName(chatUser) + ".");
