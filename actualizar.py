@@ -114,65 +114,55 @@ def profile_node(post):
 
 
 def user_id_from_href(href: str):
-    match = re.search(r"/u(\d+)(?:[/?#]|$)", href or "", re.I)
-    return match.group(1) if match else None
+    """Reconoce tanto /u123 como los enlaces clásicos profile?mode=viewprofile&u=123."""
+    if not href:
+        return None
+    parsed = urlparse(href)
+    match = re.search(r"/u(\d+)(?:[/?#]|$)", parsed.path, re.I)
+    if match:
+        return match.group(1)
+    query_user = parse_qs(parsed.query).get("u", [])
+    return query_user[0] if query_user and query_user[0].isdigit() else None
+
+
+def name_from_link(node):
+    if not node:
+        return None
+    name_node = node.select_one("span.usr_grp_clr strong, span.usr_grp_clr, strong")
+    value = clean(name_node.get_text(" ", strip=True) if name_node else node.get_text(" ", strip=True))
+    return value if value and value.casefold() not in {"perfil", "ver perfil", "ver perfil de usuario"} else None
 
 
 def linked_author(post):
-    """Extrae el autor desde la cabecera, tolerando variaciones de plantilla."""
-    author = post.select_one("p.author")
-    if not author:
-        return None, None
-
-    # Priorizar enlace de usuario, pero no exigir una URL con formato concreto.
-    node = author.select_one("a[href*='/u']") or author.select_one("a")
-    if node:
-        user_id = user_id_from_href(node.get("href", ""))
-        name_node = node.select_one("span.usr_grp_clr strong, span.usr_grp_clr, strong")
-        name = clean(name_node.get_text(" ", strip=True) if name_node else node.get_text(" ", strip=True))
-        if name and name.casefold() not in {"mensaje", "perfil", "ver perfil"}:
+    """Busca primero el autor en el encabezado y luego en variantes de ForoActivo."""
+    candidates = post.select("p.author a[href], .posthead .author a[href], .post-header .author a[href], .author a[href]")
+    for node in candidates:
+        href = node.get("href", "")
+        user_id = user_id_from_href(href)
+        name = name_from_link(node)
+        if user_id or name:
             return user_id, name
-
-    # Respaldo para cabeceras donde el nombre está como texto y no como enlace.
-    text = clean(author.get_text(" ", strip=True))
-    match = re.search(r"\bpor\s+(.+?)(?:\s+(?:hoy|ayer|el\s+\d)|$)", text, re.I)
-    if match:
-        name = clean(match.group(1))
-        if name:
-            return None, name
     return None, None
 
 
 def profile_author(profile):
-    """Lee el nombre del dt del perfil aunque ForoActivo cambie el enlace."""
     if not profile:
         return None, None
     dt = profile.select_one("dt")
     if not dt:
         return None, None
-
-    # El nombre puede estar en un enlace separado del enlace del avatar.
-    name_node = dt.select_one("span.usr_grp_clr strong, span.usr_grp_clr")
-    if not name_node:
-        name_node = dt.select_one("strong a, strong")
-    if not name_node:
-        links = dt.select("a")
-        for link in links:
-            value = clean(link.get_text(" ", strip=True))
-            if value and not link.select_one("img"):
-                name_node = link
-                break
-
-    name = clean(name_node.get_text(" ", strip=True)) if name_node else ""
-    link = dt.select_one("a[href*='/u']")
-    user_id = user_id_from_href(link.get("href", "")) if link else None
-
-    # Si el enlace del avatar solo contiene una imagen, no usar su alt como nombre
-    # salvo que el dt no tenga ningún texto identificable.
-    if not name:
-        image = dt.select_one("a img[alt]")
-        name = clean(image.get("alt", "")) if image else ""
-    return user_id, name or None
+    links = dt.select("a[href]")
+    for link in links:
+        user_id = user_id_from_href(link.get("href", ""))
+        name = name_from_link(link)
+        if name:
+            return user_id, name
+    for link in links:
+        user_id = user_id_from_href(link.get("href", ""))
+        if user_id:
+            return user_id, None
+    strong = dt.select_one("span.usr_grp_clr strong, span.usr_grp_clr, strong")
+    return None, clean(strong.get_text(" ", strip=True)) if strong else None
 
 
 def profile_data_dd(profile):
@@ -219,14 +209,13 @@ def label_value(dd, aliases):
 
 
 def first_unlabeled_attribute_image(dd):
-    """En el diseño actual de Legacy, la raza es el primer icono del dd."""
+    """Obtiene la raza del primer icono real, ignorando etiquetas vacías."""
     if not dd:
         return None
     for child in dd.children:
         if getattr(child, "name", None) == "span" and "label" in (child.get("class") or []):
-            label_text = clean(child.get_text(" ", strip=True)).strip(" :：")
-            if label_text:
-                break
+            # La primera etiqueta de Legacy está vacía: no debe detener la búsqueda.
+            continue
         if getattr(child, "name", None) == "img":
             value = clean(child.get("alt") or child.get("title") or "")
             if value and value.casefold() not in {"rango a", "rango b", "rango c"}:
