@@ -83,6 +83,26 @@
     .empty, .message { padding:25px 16px; border:1px solid var(--border); border-radius:12px; color:var(--muted); background:var(--surface); text-align:center; font-size:13px; }
     .character-message { margin:13px 0 0 32px; padding:10px 12px; border-left:2px solid var(--accent); border-radius:0 8px 8px 0; background:var(--surface-2); color:var(--text); font-size:13px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
     .message.error { color:#d87979; }
+
+    .admin-access { display:flex; justify-content:flex-end; margin:-10px 0 16px; }
+    .admin-button { border:1px solid var(--border); border-radius:8px; padding:6px 10px; background:transparent; color:var(--muted); font-size:11px; cursor:pointer; }
+    .admin-button:hover { color:var(--accent); border-color:var(--accent); }
+    .admin-backdrop { position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:16px; background:rgba(0,0,0,.68); }
+    .admin-dialog { width:min(460px,100%); max-height:min(85vh,760px); overflow:auto; padding:22px; border:1px solid var(--border); border-radius:16px; background:var(--surface); box-shadow:0 24px 80px rgba(0,0,0,.4); }
+    .admin-dialog h2 { margin:0 0 7px; font-size:19px; }
+    .admin-help { margin:0 0 18px; color:var(--muted); font-size:12px; line-height:1.5; }
+    .admin-label { display:block; margin:13px 0 6px; color:var(--muted); font-size:12px; }
+    .admin-field { width:100%; min-height:42px; padding:10px 12px; border:1px solid var(--border); border-radius:9px; outline:none; background:var(--input); color:var(--text); }
+    .admin-field:focus { border-color:var(--accent); }
+    .admin-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:16px; }
+    .admin-action { border:1px solid var(--border); border-radius:9px; padding:9px 13px; background:var(--surface-2); color:var(--text); cursor:pointer; font-size:12px; }
+    .admin-action.primary { border-color:var(--accent); background:var(--accent); color:#171717; font-weight:700; }
+    .admin-action:disabled { opacity:.55; cursor:wait; }
+    .admin-status { min-height:18px; margin:12px 0 0; color:var(--muted); font-size:12px; line-height:1.45; }
+    .admin-status.error { color:#e08080; }
+    .admin-status.success { color:#72c99a; }
+    .admin-user-summary { margin-top:12px; padding:10px 12px; border-radius:9px; background:var(--surface-2); color:var(--muted); font-size:12px; }
+
     [hidden] { display:none !important; }
     @media (max-width:650px) {
       .shell { width:calc(100% - 24px); padding-top:23px; }
@@ -104,6 +124,43 @@
       </div>
       <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Cambiar a tema claro" title="Cambiar tema">☀️</button>
     </header>
+
+    <div class="admin-access">
+      <button class="admin-button" id="admin-open" type="button">Acceso admin</button>
+    </div>
+
+    <div class="admin-backdrop" id="admin-backdrop" hidden>
+      <section class="admin-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-title">
+        <h2 id="admin-title">Administración de mensajes</h2>
+        <p class="admin-help">Acceso privado. Los cambios se guardan en mensajes.json mediante Cloudflare.</p>
+
+        <div id="admin-login">
+          <label class="admin-label" for="admin-password">Contraseña de administrador</label>
+          <input class="admin-field" id="admin-password" type="password" autocomplete="current-password" placeholder="Tu contraseña">
+          <div class="admin-actions">
+            <button class="admin-action" id="admin-close-login" type="button">Cancelar</button>
+            <button class="admin-action primary" id="admin-login-button" type="button">Entrar</button>
+          </div>
+        </div>
+
+        <div id="admin-editor" hidden>
+          <label class="admin-label" for="admin-user">Usuario</label>
+          <select class="admin-field" id="admin-user">
+            <option value="">Selecciona un usuario...</option>
+          </select>
+          <label class="admin-label" for="admin-message">Mensaje personalizado (máximo 240 caracteres)</label>
+          <textarea class="admin-field" id="admin-message" rows="4" maxlength="240" placeholder="Escribe el mensaje..."></textarea>
+          <div class="admin-user-summary" id="admin-current-message">Selecciona un usuario para consultar su mensaje actual.</div>
+          <p class="admin-status" id="admin-char-count">0 / 240 caracteres</p>
+          <div class="admin-actions">
+            <button class="admin-action" id="admin-logout" type="button">Cerrar sesión</button>
+            <button class="admin-action" id="admin-delete" type="button">Eliminar mensaje</button>
+            <button class="admin-action primary" id="admin-save" type="button">Guardar mensaje</button>
+          </div>
+        </div>
+        <p class="admin-status" id="admin-status" role="status" aria-live="polite"></p>
+      </section>
+    </div>
 
     <section aria-label="Buscar y filtrar personajes">
       <div class="filters">
@@ -133,6 +190,173 @@
       const error = document.getElementById("error");
       let users = [];
       let userMessages = {};
+
+      const ADMIN_ENDPOINT = "https://legacy-mensajes.kazsutherland89.workers.dev";
+      const adminOpen = document.getElementById("admin-open");
+      const adminBackdrop = document.getElementById("admin-backdrop");
+      const adminPassword = document.getElementById("admin-password");
+      const adminLogin = document.getElementById("admin-login");
+      const adminEditor = document.getElementById("admin-editor");
+      const adminUser = document.getElementById("admin-user");
+      const adminMessage = document.getElementById("admin-message");
+      const adminStatus = document.getElementById("admin-status");
+      const adminCurrentMessage = document.getElementById("admin-current-message");
+      const adminCharCount = document.getElementById("admin-char-count");
+      const adminLoginButton = document.getElementById("admin-login-button");
+      const adminSave = document.getElementById("admin-save");
+      const adminDelete = document.getElementById("admin-delete");
+      let adminCredential = "";
+
+      function adminStatusText(message, kind = "") {
+        adminStatus.textContent = message;
+        adminStatus.className = "admin-status" + (kind ? " " + kind : "");
+      }
+      function openAdmin() {
+        adminBackdrop.hidden = false;
+        adminLogin.hidden = false;
+        adminEditor.hidden = true;
+        adminStatusText("");
+        adminPassword.value = "";
+        adminPassword.focus();
+      }
+      function closeAdmin() {
+        adminBackdrop.hidden = true;
+        adminCredential = "";
+        adminPassword.value = "";
+        adminMessage.value = "";
+        adminStatusText("");
+      }
+      function fillAdminUsers() {
+        const current = adminUser.value;
+        adminUser.replaceChildren(new Option("Selecciona un usuario...", ""));
+        [...users]
+          .sort((a,b) => normalize(a.nombre).localeCompare(normalize(b.nombre), "es"))
+          .forEach(user => {
+            const name = normalize(user.nombre);
+            if (name) adminUser.add(new Option(name, name));
+          });
+        adminUser.value = current;
+      }
+      function showSelectedMessage() {
+        const name = adminUser.value;
+        const key = name.toLocaleLowerCase("es-CL");
+        const current = normalize(userMessages[key]);
+        adminMessage.value = current;
+        adminCurrentMessage.textContent = current
+          ? "Mensaje actual: " + current
+          : "Este usuario todavía no tiene un mensaje personalizado.";
+        adminCharCount.textContent = adminMessage.value.length + " / 240 caracteres";
+      }
+      async function adminRequest(path, payload = {}) {
+        const response = await fetch(ADMIN_ENDPOINT + path, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + adminCredential
+          },
+          body: JSON.stringify(payload),
+          cache: "no-store"
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "No se pudo completar la operación.");
+        return result;
+      }
+      adminOpen.addEventListener("click", openAdmin);
+      document.getElementById("admin-close-login").addEventListener("click", closeAdmin);
+      document.getElementById("admin-logout").addEventListener("click", closeAdmin);
+      adminBackdrop.addEventListener("click", event => {
+        if (event.target === adminBackdrop) closeAdmin();
+      });
+      adminPassword.addEventListener("keydown", event => {
+        if (event.key === "Enter") adminLoginButton.click();
+      });
+      adminLoginButton.addEventListener("click", async () => {
+        const password = adminPassword.value;
+        if (!password) {
+          adminStatusText("Escribe la contraseña.", "error");
+          return;
+        }
+        adminLoginButton.disabled = true;
+        adminStatusText("Verificando acceso...");
+        try {
+          // El Worker debe tener habilitada la ruta POST /admin/verify.
+          const response = await fetch(ADMIN_ENDPOINT + "/admin/verify", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": "Bearer " + password
+            },
+            body: "{}",
+            cache: "no-store"
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok || !result.success) {
+            throw new Error(result.error || "Contraseña incorrecta.");
+          }
+          adminCredential = password;
+          adminLogin.hidden = true;
+          adminEditor.hidden = false;
+          fillAdminUsers();
+          showSelectedMessage();
+          adminStatusText("Acceso autorizado.", "success");
+        } catch (err) {
+          adminStatusText(err.message, "error");
+        } finally {
+          adminLoginButton.disabled = false;
+        }
+      });
+      adminUser.addEventListener("change", showSelectedMessage);
+      adminMessage.addEventListener("input", () => {
+        adminCharCount.textContent = adminMessage.value.length + " / 240 caracteres";
+      });
+      adminSave.addEventListener("click", async () => {
+        if (!adminUser.value) {
+          adminStatusText("Selecciona un usuario.", "error");
+          return;
+        }
+        adminSave.disabled = true;
+        adminStatusText("Guardando mensaje en GitHub...");
+        try {
+          const result = await adminRequest("/admin/mensaje", {
+            usuario: adminUser.value,
+            mensaje: adminMessage.value.trim()
+          });
+          const key = result.usuario.toLocaleLowerCase("es-CL");
+          if (result.mensaje) userMessages[key] = result.mensaje;
+          else delete userMessages[key];
+          render();
+          showSelectedMessage();
+          adminStatusText("Mensaje guardado correctamente en GitHub.", "success");
+        } catch (err) {
+          adminStatusText(err.message, "error");
+        } finally {
+          adminSave.disabled = false;
+        }
+      });
+      adminDelete.addEventListener("click", async () => {
+        if (!adminUser.value) {
+          adminStatusText("Selecciona un usuario.", "error");
+          return;
+        }
+        adminDelete.disabled = true;
+        adminStatusText("Eliminando mensaje...");
+        try {
+          const result = await adminRequest("/admin/mensaje", {
+            usuario: adminUser.value,
+            mensaje: ""
+          });
+          delete userMessages[result.usuario.toLocaleLowerCase("es-CL")];
+          adminMessage.value = "";
+          render();
+          showSelectedMessage();
+          adminStatusText("Mensaje eliminado.", "success");
+        } catch (err) {
+          adminStatusText(err.message, "error");
+        } finally {
+          adminDelete.disabled = false;
+        }
+      });
+
 
       function setTheme(theme) {
         root.dataset.theme = theme;
