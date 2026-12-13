@@ -384,14 +384,14 @@
       function normalizeImageUrl(raw) {
         let url; try { url=new URL(raw.trim()); } catch (_) { throw new Error("El enlace no es una URL válida."); }
         if (url.protocol !== "https:") throw new Error("Por seguridad, las imágenes externas deben usar HTTPS.");
-        if (/(^|\\.)imgur\\.com$/i.test(url.hostname) && !/^i\\.imgur\\.com$/i.test(url.hostname)) {
+        if (/(^|\.)imgur\.com$/i.test(url.hostname) && !/^i\.imgur\.com$/i.test(url.hostname)) {
           const parts=url.pathname.split("/").filter(Boolean);
           if (parts[0] === "a" || parts[0] === "gallery" || parts[0] === "t") throw new Error("Los álbumes y páginas de galería de Imgur no son enlaces a una sola imagen. Pega el enlace directo de la imagen.");
           const id=(parts[0]||"").replace(/\\.(jpg|jpeg|png|gif|webp|avif)$/i,"");
           if (!/^[a-zA-Z0-9]+$/.test(id)) throw new Error("No pude identificar la imagen de Imgur. Usa el enlace directo i.imgur.com.");
           url=new URL("https://i.imgur.com/"+id+".jpg");
         }
-        if (!/^https:\\/\\//i.test(url.href)) throw new Error("Enlace no compatible.");
+        if (!/^https:\/\//i.test(url.href)) throw new Error("Enlace no compatible.");
         return url.href;
       }
       document.getElementById("feed-add-url").addEventListener("click",()=>{
@@ -557,12 +557,12 @@
             const body=document.createElement("div"); renderFeedContent(body,post.content_html||post.body||"");
             article.append(time,body);
             const media=Array.isArray(post.media)?post.media.slice(0,10):[];
-            if(!media.length && post.image_path && /^https:\\/\\//i.test(post.image_path)) media.push({url:post.image_path});
+            if(!media.length && post.image_path && /^https:\/\//i.test(post.image_path)) media.push({url:post.image_path});
             if(media.length) {
               const gallery=document.createElement("div"); gallery.className="feed-post-gallery";
               media.forEach(item=>{
                 const imageUrl=typeof item==="string"?item:item.url;
-                if(!imageUrl||!/^https:\\/\\//i.test(imageUrl)) return;
+                if(!imageUrl||!/^https:\/\//i.test(imageUrl)) return;
                 const img=document.createElement("img"); img.src=imageUrl; img.alt="Imagen de la publicación"; img.loading="lazy";
                 img.addEventListener("click",()=>showFeedImage(imageUrl,img.alt));
                 img.addEventListener("error",()=>{img.alt="No se pudo cargar esta imagen";});
