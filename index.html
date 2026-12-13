@@ -257,8 +257,21 @@
           body: JSON.stringify(payload),
           cache: "no-store"
         });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || "No se pudo completar la operación.");
+        const rawBody = await response.text();
+        let result = {};
+        try {
+          result = rawBody ? JSON.parse(rawBody) : {};
+        } catch (_) {
+          result = {};
+        }
+        if (!response.ok) {
+          const detail = result.error || result.message || rawBody || "El servidor no entregó detalles.";
+          throw new Error("HTTP " + response.status + " " + response.statusText + " — " + String(detail).slice(0, 1800));
+        }
+        if (!rawBody) return {};
+        if (!Object.keys(result).length && rawBody) {
+          throw new Error("HTTP " + response.status + " " + response.statusText + " — Respuesta no JSON: " + rawBody.slice(0, 1800));
+        }
         return result;
       }
       adminOpen.addEventListener("click", openAdmin);
