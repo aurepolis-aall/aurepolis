@@ -153,6 +153,31 @@
     .feed-post p { margin:0; line-height:1.65; font-size:14px; white-space:pre-wrap; overflow-wrap:anywhere; }
     .feed-post img { display:block; max-width:100%; max-height:460px; margin-top:12px; border-radius:10px; object-fit:contain; }
 
+    .chat-login { padding:16px; border:1px solid var(--border); border-radius:13px; background:var(--surface); }
+    .chat-login h3 { margin:0 0 6px; font-size:16px; }
+    .chat-login p { margin:0 0 14px; color:var(--muted); font-size:12px; line-height:1.5; }
+    .chat-login label { display:block; margin:11px 0 6px; color:var(--muted); font-size:12px; }
+    .chat-login input { width:100%; min-height:42px; padding:10px 12px; border:1px solid var(--border); border-radius:9px; background:var(--input); color:var(--text); }
+    .chat-login button, .chat-send { border:1px solid var(--accent); border-radius:9px; padding:10px 14px; background:var(--accent); color:#171717; font-weight:750; cursor:pointer; }
+    .chat-login button:disabled, .chat-send:disabled { opacity:.55; cursor:wait; }
+    .chat-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:4px 0 14px; }
+    .chat-heading h2 { margin:0; font-size:25px; letter-spacing:-.04em; }
+    .chat-heading p { margin:5px 0 0; color:var(--muted); font-size:13px; }
+    .chat-logout { border:1px solid var(--border); border-radius:9px; padding:8px 11px; background:var(--surface); color:var(--muted); cursor:pointer; font-size:12px; }
+    .chat-messages { display:flex; flex-direction:column; gap:10px; min-height:240px; max-height:55vh; overflow:auto; padding:13px; border:1px solid var(--border); border-radius:13px; background:var(--surface); }
+    .chat-message { display:flex; flex-direction:column; align-items:flex-start; max-width:88%; }
+    .chat-message.mine { align-self:flex-end; align-items:flex-end; }
+    .chat-bubble { padding:9px 12px; border:1px solid var(--border); border-radius:12px 12px 12px 3px; background:var(--surface-2); overflow-wrap:anywhere; }
+    .chat-message.mine .chat-bubble { border-color:color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius:12px 12px 3px 12px; }
+    .chat-meta { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 5px; color:var(--muted); font-size:10px; }
+    .chat-author { color:var(--accent); font-weight:750; }
+    .chat-body { color:var(--text); font-size:13px; line-height:1.55; white-space:pre-wrap; }
+    .chat-delete { margin-top:5px; border:0; background:transparent; color:#d87979; cursor:pointer; font-size:10px; }
+    .chat-compose { display:flex; align-items:flex-end; gap:8px; margin-top:10px; }
+    .chat-compose textarea { flex:1; min-width:0; min-height:44px; max-height:130px; resize:vertical; padding:11px 12px; border:1px solid var(--border); border-radius:10px; outline:none; background:var(--input); color:var(--text); font:inherit; font-size:13px; }
+    .chat-compose textarea:focus { border-color:var(--accent); }
+    .chat-compose textarea::placeholder { color:var(--muted); }
+    .chat-footnote { margin:8px 2px 0; color:var(--muted); font-size:10px; }
     .feed-empty, .chat-empty {
       display:grid; place-items:center; min-height:260px; padding:28px 20px;
       border:1px solid var(--border); border-radius:14px; background:var(--surface);
@@ -307,11 +332,33 @@
     </section>
 
     <section id="panel-chat" class="tab-panel" aria-label="Chat general" hidden>
-      <div class="chat-empty">
+      <div class="chat-heading">
         <div>
-          <strong>Chat general</strong>
-          La sala de conversación de Academia Legacy estará disponible en una próxima etapa.
+          <h2>Chat general</h2>
+          <p>Conversación de la comunidad Academia Legacy.</p>
         </div>
+        <button class="chat-logout" id="chat-logout" type="button" hidden>Cerrar sesión</button>
+      </div>
+      <p class="feed-status" id="chat-status" role="status" aria-live="polite">Inicia sesión con tu cuenta de Academia Legacy.</p>
+      <form class="chat-login" id="chat-login">
+        <h3>Entrar al chat</h3>
+        <p>Usa tu correo y contraseña de una cuenta registrada en Academia Legacy. El acceso al chat no requiere permisos de administrador.</p>
+        <label for="chat-email">Correo electrónico</label>
+        <input id="chat-email" type="email" autocomplete="username" required placeholder="correo@ejemplo.com">
+        <label for="chat-password">Contraseña</label>
+        <input id="chat-password" type="password" autocomplete="current-password" required placeholder="Tu contraseña">
+        <div class="admin-actions">
+          <button id="chat-login-submit" type="submit">Entrar al chat</button>
+        </div>
+        <p class="chat-footnote">¿Todavía no tienes una cuenta? Solicita al administrador que habilite tu acceso.</p>
+      </form>
+      <div id="chat-room" hidden>
+        <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-label="Mensajes del chat"></div>
+        <form class="chat-compose" id="chat-compose">
+          <textarea id="chat-input" maxlength="500" rows="2" required placeholder="Escribe un mensaje…"></textarea>
+          <button class="chat-send" id="chat-send" type="submit">Enviar</button>
+        </form>
+        <p class="chat-footnote">Máximo 500 caracteres por mensaje. Se muestran los últimos 50 mensajes.</p>
       </div>
     </section>
 
@@ -328,6 +375,7 @@
     </nav>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
   <script>
     (() => {
       const root = document.documentElement;
@@ -625,7 +673,245 @@
           tabButtons.forEach(item => {
             item.setAttribute("aria-selected", String(item === button));
           });
+          if (selected === "chat") startChat();
+          else stopChatRealtime();
         });
+      });
+
+      // Chat general: usa el mismo proyecto Supabase y solo conecta Realtime mientras la pestaña está abierta.
+      const chatLogin = document.getElementById("chat-login");
+      const chatLoginSubmit = document.getElementById("chat-login-submit");
+      const chatEmail = document.getElementById("chat-email");
+      const chatPassword = document.getElementById("chat-password");
+      const chatRoom = document.getElementById("chat-room");
+      const chatMessages = document.getElementById("chat-messages");
+      const chatStatus = document.getElementById("chat-status");
+      const chatCompose = document.getElementById("chat-compose");
+      const chatInput = document.getElementById("chat-input");
+      const chatSend = document.getElementById("chat-send");
+      const chatLogout = document.getElementById("chat-logout");
+      const chatClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: false,
+          storageKey: "academia-legacy-chat-auth"
+        }
+      });
+      let chatUser = null;
+      let chatIsAdmin = false;
+      let chatChannel = null;
+      let chatKnownIds = new Set();
+      let chatLoading = false;
+
+      function chatDisplayName(user) {
+        const metadata = user && user.user_metadata ? user.user_metadata : {};
+        const value = metadata.full_name || metadata.name || metadata.display_name ||
+          (user && user.email ? user.email.split("@")[0] : "Usuario");
+        return String(value).trim().slice(0, 60) || "Usuario";
+      }
+      function chatSetStatus(message, error = false) {
+        chatStatus.textContent = message;
+        chatStatus.style.color = error ? "#e08080" : "";
+      }
+      function chatRemoveMessage(id) {
+        const item = chatMessages.querySelector('[data-message-id="' + CSS.escape(String(id)) + '"]');
+        if (item) item.remove();
+        chatKnownIds.delete(String(id));
+      }
+      function chatRenderMessage(row) {
+        if (!row || !row.id || chatKnownIds.has(String(row.id))) return;
+        chatKnownIds.add(String(row.id));
+        const article = document.createElement("article");
+        article.className = "chat-message" + (chatUser && row.user_id === chatUser.id ? " mine" : "");
+        article.dataset.messageId = row.id;
+        const meta = document.createElement("div");
+        meta.className = "chat-meta";
+        const author = document.createElement("span");
+        author.className = "chat-author";
+        author.textContent = row.author_name || "Usuario";
+        const time = document.createElement("time");
+        time.dateTime = row.created_at;
+        time.textContent = new Date(row.created_at).toLocaleString("es-CL", {
+          day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
+        });
+        meta.append(author, time);
+        const bubble = document.createElement("div");
+        bubble.className = "chat-bubble";
+        const body = document.createElement("div");
+        body.className = "chat-body";
+        body.textContent = row.body || "";
+        bubble.append(body);
+        article.append(meta, bubble);
+        if (chatIsAdmin) {
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.className = "chat-delete";
+          remove.textContent = "Eliminar mensaje";
+          remove.addEventListener("click", async () => {
+            if (!confirm("¿Eliminar este mensaje del chat?")) return;
+            remove.disabled = true;
+            const { error } = await chatClient.from("chat_messages").delete().eq("id", row.id);
+            if (error) {
+              chatSetStatus("No se pudo eliminar el mensaje: " + error.message, true);
+              remove.disabled = false;
+            } else {
+              chatRemoveMessage(row.id);
+              chatSetStatus("Mensaje eliminado.");
+            }
+          });
+          article.append(remove);
+        }
+        chatMessages.append(article);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      }
+      async function chatLoadMessages() {
+        chatKnownIds.clear();
+        chatMessages.replaceChildren();
+        const { data, error } = await chatClient
+          .from("chat_messages")
+          .select("id,user_id,author_name,body,created_at")
+          .order("created_at", { ascending: false })
+          .limit(50);
+        if (error) throw error;
+        (data || []).reverse().forEach(chatRenderMessage);
+        if (!data || data.length === 0) {
+          const emptyMessage = document.createElement("div");
+          emptyMessage.className = "chat-empty";
+          emptyMessage.textContent = "Todavía no hay mensajes. ¡Inicia la conversación!";
+          chatMessages.append(emptyMessage);
+        }
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      }
+      async function chatCheckAdmin() {
+        const { data, error } = await chatClient
+          .from("feed_admins")
+          .select("user_id")
+          .eq("user_id", chatUser.id)
+          .maybeSingle();
+        chatIsAdmin = !error && !!data;
+      }
+      async function chatStartRealtime() {
+        if (chatChannel) {
+          await chatClient.removeChannel(chatChannel);
+          chatChannel = null;
+        }
+        chatChannel = chatClient
+          .channel("academia-legacy-general-chat")
+          .on("postgres_changes", {
+            event: "INSERT", schema: "public", table: "chat_messages"
+          }, payload => {
+            const empty = chatMessages.querySelector(".chat-empty");
+            if (empty) empty.remove();
+            chatRenderMessage(payload.new);
+          })
+          .on("postgres_changes", {
+            event: "DELETE", schema: "public", table: "chat_messages"
+          }, payload => {
+            if (payload.old && payload.old.id) chatRemoveMessage(payload.old.id);
+          })
+          .subscribe(status => {
+            if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+              chatSetStatus("La conexión en tiempo real tuvo un problema. Puedes seguir enviando mensajes y volver a abrir la pestaña.", true);
+            } else if (status === "SUBSCRIBED") {
+              chatSetStatus("Conectado al chat como " + chatDisplayName(chatUser) + ".");
+            }
+          });
+      }
+      async function chatStopRealtime() {
+        if (chatChannel) {
+          const channel = chatChannel;
+          chatChannel = null;
+          await chatClient.removeChannel(channel);
+        }
+      }
+      async function startChat() {
+        if (chatLoading) return;
+        chatLoading = true;
+        try {
+          if (!window.supabase || !window.supabase.createClient) {
+            throw new Error("No se pudo cargar el cliente de Supabase. Recarga la página e inténtalo otra vez.");
+          }
+          const { data, error } = await chatClient.auth.getSession();
+          if (error) throw error;
+          if (!data.session) {
+            chatUser = null;
+            chatLogin.hidden = false;
+            chatRoom.hidden = true;
+            chatLogout.hidden = true;
+            chatSetStatus("Inicia sesión con tu cuenta de Academia Legacy.");
+            return;
+          }
+          chatUser = data.session.user;
+          chatLogin.hidden = true;
+          chatRoom.hidden = false;
+          chatLogout.hidden = false;
+          await chatCheckAdmin();
+          await chatLoadMessages();
+          await chatStartRealtime();
+        } catch (err) {
+          chatSetStatus("No se pudo abrir el chat: " + err.message, true);
+        } finally {
+          chatLoading = false;
+        }
+      }
+      chatLogin.addEventListener("submit", async event => {
+        event.preventDefault();
+        chatLoginSubmit.disabled = true;
+        chatSetStatus("Verificando cuenta…");
+        try {
+          const { data, error } = await chatClient.auth.signInWithPassword({
+            email: chatEmail.value.trim(),
+            password: chatPassword.value
+          });
+          if (error) throw error;
+          chatUser = data.user;
+          chatPassword.value = "";
+          await startChat();
+        } catch (err) {
+          chatSetStatus("No se pudo iniciar sesión. Comprueba tu correo y contraseña: " + err.message, true);
+        } finally {
+          chatLoginSubmit.disabled = false;
+        }
+      });
+      chatCompose.addEventListener("submit", async event => {
+        event.preventDefault();
+        const body = chatInput.value.trim();
+        if (!body || !chatUser) return;
+        chatSend.disabled = true;
+        try {
+          const { data, error } = await chatClient
+            .from("chat_messages")
+            .insert({
+              user_id: chatUser.id,
+              author_name: chatDisplayName(chatUser),
+              body
+            })
+            .select("id,user_id,author_name,body,created_at")
+            .single();
+          if (error) throw error;
+          const empty = chatMessages.querySelector(".chat-empty");
+          if (empty) empty.remove();
+          chatRenderMessage(data);
+          chatInput.value = "";
+          chatSetStatus("Mensaje enviado.");
+        } catch (err) {
+          chatSetStatus("No se pudo enviar el mensaje: " + err.message, true);
+        } finally {
+          chatSend.disabled = false;
+          chatInput.focus();
+        }
+      });
+      chatLogout.addEventListener("click", async () => {
+        await chatStopRealtime();
+        await chatClient.auth.signOut();
+        chatUser = null;
+        chatIsAdmin = false;
+        chatMessages.replaceChildren();
+        chatRoom.hidden = true;
+        chatLogin.hidden = false;
+        chatLogout.hidden = true;
+        chatSetStatus("Sesión cerrada.");
       });
 
       const ADMIN_ENDPOINT = "https://legacy-mensajes.kazsutherland89.workers.dev";
