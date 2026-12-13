@@ -38,8 +38,20 @@ def clean(value: str) -> str:
 
 
 def allowed_topic_url(url: str) -> bool:
-    parsed = urlparse(url)
-    return parsed.scheme in ("http", "https") and parsed.netloc.lower() == TOPIC_HOST and parsed.path.rstrip("/") == TOPIC_PATH.rstrip("/")
+    try:
+        parsed = urlparse(url.strip())
+        host = (parsed.hostname or "").lower().rstrip(".")
+        path = parsed.path.rstrip("/")
+        expected_path = TOPIC_PATH.rstrip("/")
+        return (
+            parsed.scheme.lower() in ("http", "https")
+            and host == TOPIC_HOST
+            and path == expected_path
+            and parsed.username is None
+            and parsed.password is None
+        )
+    except (TypeError, ValueError):
+        return False
 
 
 def fetch_page(session: requests.Session, url: str) -> str:
