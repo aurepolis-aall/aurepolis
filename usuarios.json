@@ -1,5 +1,5 @@
 {
-  "actualizado": "2026-12-13T17:51:56+00:00",
+  "actualizado": "2026-12-13T17:56:03+00:00",
   "tema": "https://academialegacy.activoforo.com/t5482-lista-oficial-de-usuarios",
   "paginas_consultadas": 1,
   "publicaciones_leidas": 7,
@@ -36,9 +36,9 @@
     {
       "id_foro": null,
       "nombre": "Shoto Todoroki",
-      "raza": null,
-      "clase": null,
-      "sexo": null,
+      "raza": "Humano",
+      "clase": "Luchador",
+      "sexo": "Masculino",
       "mensajes": 40,
       "monedas": 292
     }
