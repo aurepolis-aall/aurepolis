@@ -110,23 +110,23 @@ def author_name(post, profile) -> str:
 
 
 def extract_labeled_value(profile_text: str, aliases: tuple[str, ...]):
+    all_aliases = sorted(
+        {alias for group in LABELS.values() for alias in group},
+        key=len,
+        reverse=True,
+    )
+    next_label = "|".join(re.escape(alias) for alias in all_aliases)
     for alias in aliases:
-        pattern = rf"(?im)(?:^|[\n|•])\s*{re.escape(alias)}\s*[:：\-]\s*([^\n|•]+)"
-        match = re.search(pattern, profile_text)
-        if match:
-            value = clean(match.group(1))
-            if value:
-                return value
-    # Algunos perfiles no separan cada campo con saltos de línea.
-    for alias in aliases:
-        pattern = rf"(?i)\b{re.escape(alias)}\s*[:：]\s*([^\n|•]+?)(?=\s+(?:raza|clase|sexo|género|genero|mensajes|posts|publicaciones|monedas|coins)\s*[:：]|$)"
+        pattern = (
+            rf"(?im)(?:^|[\\n|•])\\s*{re.escape(alias)}\\s*[:：\\-]\\s*"
+            rf"(.*?)(?=\\s+(?:{next_label})\\s*[:：]|$)"
+        )
         match = re.search(pattern, profile_text)
         if match:
             value = clean(match.group(1))
             if value:
                 return value
     return None
-
 
 def as_number(value):
     if value is None:
