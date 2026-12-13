@@ -200,10 +200,6 @@
       <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Cambiar a tema claro" title="Cambiar tema">☀️</button>
     </header>
 
-    <div class="admin-access">
-      <button class="admin-button" id="admin-open" type="button">Acceso admin</button>
-    </div>
-
     <div class="admin-backdrop" id="admin-backdrop" hidden>
       <section class="admin-dialog" role="dialog" aria-modal="true" aria-labelledby="admin-title">
         <h2 id="admin-title">Administración de mensajes</h2>
@@ -293,6 +289,10 @@
     </section>
 
     <section id="panel-list" class="tab-panel" aria-label="Buscar y filtrar personajes" hidden>
+    <div class="admin-access">
+      <button class="admin-button" id="admin-open" type="button">Acceso admin</button>
+    </div>
+
       <div class="filters">
         <input class="search" id="search" type="search" placeholder="Buscar personaje…" autocomplete="off" aria-label="Buscar personaje">
         <select id="filter-race" aria-label="Filtrar por raza"><option value="">Todas las razas</option></select>
