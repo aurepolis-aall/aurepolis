@@ -84,7 +84,8 @@
     .character-message { margin:13px 0 0 32px; padding:10px 12px; border-left:2px solid var(--accent); border-radius:0 8px 8px 0; background:var(--surface-2); color:var(--text); font-size:13px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
     .message.error { color:#d87979; }
 
-    .admin-access { display:flex; justify-content:flex-end; margin:-10px 0 16px; }
+    .admin-access { display:none !important; justify-content:flex-end; margin:-10px 0 16px; }
+    body[data-active-tab="list"] .admin-access { display:flex !important; }
     .admin-button { border:1px solid var(--border); border-radius:8px; padding:6px 10px; background:transparent; color:var(--muted); font-size:11px; cursor:pointer; }
     .admin-button:hover { color:var(--accent); border-color:var(--accent); }
     .admin-backdrop { position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:16px; background:rgba(0,0,0,.68); }
@@ -607,6 +608,7 @@
       loadFeed();
 
       // Navegación inferior entre Feed, Lista y Chat general.
+      document.body.dataset.activeTab = "feed";
       const tabButtons = [...document.querySelectorAll(".nav-tab")];
       const tabPanels = {
         feed: document.getElementById("panel-feed"),
@@ -616,6 +618,7 @@
       tabButtons.forEach(button => {
         button.addEventListener("click", () => {
           const selected = button.dataset.tab;
+          document.body.dataset.activeTab = selected;
           Object.entries(tabPanels).forEach(([name, panel]) => {
             panel.hidden = name !== selected;
           });
