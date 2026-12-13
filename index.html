@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b101a">
+  <title>Academia Legacy | Lista de Usuarios</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      color-scheme: dark;
+      --bg: #0b101a;
+      --panel: rgba(20, 28, 43, .92);
+      --line: rgba(177, 195, 225, .13);
+      --text: #edf2fb;
+      --muted: #8996ad;
+      --gold: #d9b66f;
+      --gold-light: #f0d59a;
+    }
+    body {
+      margin: 0; min-height: 100vh; color: var(--text);
+      background: radial-gradient(ellipse at 50% -20%, rgba(65,91,145,.23), transparent 48%),
+                  linear-gradient(145deg, #0b101a, #111827 55%, #0b1018);
+      font-family: "DM Sans", "Segoe UI", Arial, sans-serif;
+    }
+    .shell { width: min(1160px, calc(100% - 36px)); margin: 0 auto; }
+    .topbar { height: 78px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); }
+    .brand { display:flex; align-items:center; gap:12px; color:var(--text); letter-spacing:.16em; font-size:12px; font-weight:700; }
+    .brand b { color:var(--gold-light); }
+    .brand-mark { width:34px; height:34px; display:grid; place-items:center; border:1px solid rgba(217,182,111,.55); color:var(--gold-light); font-size:20px; transform:rotate(45deg); }
+    .brand-mark span { transform:rotate(-45deg); }
+    .live-pill { color:#b8c5d9; font-size:10px; letter-spacing:.13em; border:1px solid var(--line); border-radius:99px; padding:9px 13px; }
+    .live-pill i { display:inline-block; width:6px; height:6px; border-radius:50%; background:#8ac9a5; margin-right:8px; box-shadow:0 0 10px #8ac9a5; }
+    .hero { padding:58px 0 32px; }
+    .eyebrow { color:var(--gold); letter-spacing:.22em; font-size:10px; font-weight:700; }
+    h1 { font-size:clamp(36px, 6vw, 58px); line-height:1.05; margin:15px 0 12px; letter-spacing:-.045em; }
+    h1 span { color:#9eacc4; }
+    .hero-copy { color:var(--muted); font-size:14px; margin:0; }
+    .hero-meta { display:flex; flex-wrap:wrap; gap:10px; margin-top:23px; }
+    .meta-chip { background:rgba(255,255,255,.045); border:1px solid var(--line); border-radius:8px; color:#aab6c9; padding:9px 12px; font-size:11px; }
+    .meta-chip b { color:var(--gold-light); font-weight:600; }
+    .panel { background:var(--panel); border:1px solid rgba(177,195,225,.15); border-radius:15px; box-shadow:0 24px 80px rgba(0,0,0,.22); overflow:hidden; }
+    .toolbar { padding:18px; display:flex; gap:14px; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); }
+    .searchbox { min-width:230px; flex:1; max-width:490px; height:44px; display:flex; align-items:center; gap:10px; padding:0 13px; background:rgba(4,9,17,.42); border:1px solid var(--line); border-radius:8px; }
+    .search-icon { font-size:23px; color:var(--gold); }
+    .searchbox input { flex:1; width:100%; color:var(--text); background:transparent; border:0; outline:0; font-family:inherit; font-size:13px; }
+    .searchbox input::placeholder { color:#68768d; }
+    .sort-controls { display:flex; gap:5px; padding:4px; background:rgba(4,9,17,.42); border:1px solid var(--line); border-radius:8px; }
+    .sort-btn { cursor:pointer; border:0; border-radius:6px; background:transparent; color:#8d9ab0; padding:9px 12px; font-family:inherit; font-size:11px; font-weight:600; }
+    .sort-btn:hover { color:var(--text); }
+    .sort-btn.active { background:rgba(217,182,111,.14); color:var(--gold-light); }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; min-width:760px; }
+    thead { background:rgba(255,255,255,.018); }
+    th { padding:15px 16px; text-align:left; color:#718099; font-size:9px; letter-spacing:.14em; font-weight:700; white-space:nowrap; }
+    td { padding:16px; border-top:1px solid rgba(177,195,225,.075); color:#b8c4d7; font-size:12px; white-space:nowrap; }
+    tbody tr { transition:background .18s; }
+    tbody tr:hover { background:rgba(255,255,255,.035); }
+    .number-col { width:55px; padding-left:22px; }
+    .row-number { color:#8290a7; font-weight:700; }
+    tbody tr:first-child .row-number { color:var(--gold-light); }
+    .user-name { color:#f0f3fa; font-weight:700; font-size:13px; }
+    .user-sub { color:#75839b; font-size:10px; margin-top:4px; }
+    .number { text-align:right; font-variant-numeric:tabular-nums; }
+    td.number { color:#d5deec; font-weight:600; }
+    .coin-value { color:var(--gold-light) !important; }
+    .stat-pill { display:inline-block; border:1px solid var(--line); border-radius:5px; padding:5px 8px; color:#aab8ce; background:rgba(255,255,255,.025); font-size:10px; }
+    .panel-footer { display:flex; justify-content:space-between; gap:12px; padding:15px 20px; color:#6f7d94; font-size:10px; border-top:1px solid var(--line); }
+    .status { margin:16px 18px; padding:12px 14px; border:1px solid var(--line); border-radius:8px; color:#aab6c9; font-size:12px; background:rgba(255,255,255,.025); }
+    .status.error { border-color:rgba(248,113,113,.35); color:#fecaca; }
+    .empty-state { text-align:center; padding:52px 20px; }
+    .empty-icon { font-size:34px; color:var(--gold); }
+    .empty-state h3 { margin:12px 0 6px; font-size:17px; }
+    .empty-state p { color:var(--muted); font-size:12px; }
+    .page-footer { display:flex; justify-content:space-between; gap:14px; padding:24px 2px 32px; color:#5e6b80; font-size:9px; letter-spacing:.14em; }
+    [hidden] { display:none !important; }
+    @media (max-width:720px) {
+      .shell { width:calc(100% - 24px); }
+      .topbar { height:68px; }
+      .brand { font-size:10px; gap:9px; }
+      .brand-mark { width:29px; height:29px; }
+      .live-pill { font-size:8px; padding:8px 9px; }
+      .hero { padding:44px 0 25px; }
+      .toolbar { align-items:stretch; flex-direction:column; padding:13px; }
+      .searchbox { max-width:none; }
+      .sort-controls { justify-content:stretch; }
+      .sort-btn { flex:1; }
+      .panel-footer { flex-direction:column; }
+      .page-footer { font-size:8px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark"><span>L</span></span><span>ACADEMIA <b>LEGACY</b></span></div>
+      <span class="live-pill"><i></i> REGISTRO ACTIVO</span>
+    </header>
+
+    <section class="hero">
+      <div class="eyebrow">REGISTRO OFICIAL DE USUARIOS</div>
+      <h1>Lista <span>de usuarios</span></h1>
+      <p class="hero-copy">Personajes inscritos en Legacy. La inscripción permanece activa mientras su mensaje «Presente» siga publicado en el tema oficial.</p>
+      <div class="hero-meta">
+        <span class="meta-chip">✦ <b id="total-users">—</b> inscritos</span>
+        <span class="meta-chip">Actualizado: <b id="updated-at">cargando…</b></span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="toolbar">
+        <label class="searchbox">
+          <span class="search-icon">⌕</span>
+          <input id="search" type="search" placeholder="Buscar usuario, raza, clase o sexo…" autocomplete="off">
+        </label>
+        <div class="sort-controls" role="group" aria-label="Ordenar lista de usuarios">
+          <button class="sort-btn active" data-sort="monedas" type="button">Monedas</button>
+          <button class="sort-btn" data-sort="mensajes" type="button">Mensajes</button>
+          <button class="sort-btn" data-sort="nombre" type="button">Nombre</button>
+        </div>
+      </div>
+
+      <div id="status" class="status" role="status">Leyendo usuarios.json…</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th class="number-col">#</th><th>USUARIO</th><th>RAZA</th><th>CLASE</th><th>SEXO</th>
+            <th class="number">MENSAJES</th><th class="number">MONEDAS</th>
+          </tr></thead>
+          <tbody id="users-body"></tbody>
+        </table>
+        <div class="empty-state" id="empty-state" hidden>
+          <div class="empty-icon">⌕</div>
+          <h3>No hay usuarios inscritos</h3>
+          <p>La lista se actualizará automáticamente cuando se detecten inscripciones activas en el tema oficial.</p>
+        </div>
+      </div>
+      <footer class="panel-footer">
+        <span>Fuente: tema oficial de usuarios de Academia Legacy</span>
+        <span>La inscripción sigue activa mientras el mensaje «Presente» permanezca publicado.</span>
+      </footer>
+    </section>
+
+    <footer class="page-footer"><span>ACADEMIA LEGACY</span><span>Lista oficial de usuarios</span></footer>
+  </main>
+
+  <script>
+    (() => {
+      const body = document.getElementById("users-body");
+      const search = document.getElementById("search");
+      const status = document.getElementById("status");
+      const empty = document.getElementById("empty-state");
+      const total = document.getElementById("total-users");
+      const updated = document.getElementById("updated-at");
+      const sortButtons = [...document.querySelectorAll(".sort-btn")];
+      let users = [];
+      let sortBy = "monedas";
+
+      const number = value => value == null ? "—" : Number(value).toLocaleString("es-CL");
+      const cell = (row, value, className = "") => {
+        const td = document.createElement("td");
+        if (className) td.className = className;
+        td.textContent = value == null || value === "" ? "—" : String(value);
+        row.appendChild(td);
+        return td;
+      };
+
+      function render() {
+        const term = search.value.trim().toLocaleLowerCase("es-CL");
+        const filtered = users.filter(user =>
+          [user.nombre, user.raza, user.clase, user.sexo]
+            .some(value => String(value ?? "").toLocaleLowerCase("es-CL").includes(term))
+        );
+        filtered.sort((a, b) => {
+          if (sortBy === "nombre") return String(a.nombre ?? "").localeCompare(String(b.nombre ?? ""), "es");
+          return (Number(b[sortBy]) || 0) - (Number(a[sortBy]) || 0);
+        });
+
+        body.replaceChildren();
+        filtered.forEach((user, index) => {
+          const row = document.createElement("tr");
+          const rank = cell(row, "", "number-col");
+          const rankNumber = document.createElement("span");
+          rankNumber.className = "row-number";
+          rankNumber.textContent = String(index + 1).padStart(2, "0");
+          rank.appendChild(rankNumber);
+          const nameCell = document.createElement("td");
+          const name = document.createElement("div");
+          name.className = "user-name";
+          name.textContent = user.nombre || "Usuario sin nombre";
+          const sub = document.createElement("div");
+          sub.className = "user-sub";
+          sub.textContent = "Inscripción activa";
+          nameCell.append(name, sub);
+          row.appendChild(nameCell);
+          const race = cell(row, user.raza);
+          race.replaceChildren();
+          const pill = document.createElement("span");
+          pill.className = "stat-pill";
+          pill.textContent = user.raza || "—";
+          race.appendChild(pill);
+          cell(row, user.clase);
+          cell(row, user.sexo);
+          cell(row, number(user.mensajes), "number");
+          cell(row, number(user.monedas), "number coin-value");
+          body.appendChild(row);
+        });
+        empty.hidden = filtered.length !== 0;
+      }
+
+      async function load() {
+        try {
+          const response = await fetch("./usuarios.json", { cache: "no-store" });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          if (!data || !Array.isArray(data.usuarios)) throw new Error("El JSON no contiene el arreglo 'usuarios'.");
+          users = data.usuarios;
+          total.textContent = users.length.toLocaleString("es-CL");
+          updated.textContent = data.actualizado ? new Date(data.actualizado).toLocaleString("es-CL") : "sin actualizar";
+          status.textContent = data.nota ? data.nota : `Lista cargada desde usuarios.json · ${users.length} usuario(s).`;
+          status.classList.remove("error");
+          render();
+        } catch (error) {
+          total.textContent = "0";
+          updated.textContent = "no disponible";
+          status.classList.add("error");
+          status.textContent = `No se pudo leer usuarios.json (${error.message}). No abras este HTML con doble clic: inicia un servidor local con «python -m http.server 8000» y entra a http://127.0.0.1:8000/.`;
+          empty.hidden = true;
+        }
+      }
+
+      search.addEventListener("input", render);
+      sortButtons.forEach(button => button.addEventListener("click", () => {
+        sortBy = button.dataset.sort;
+        sortButtons.forEach(item => item.classList.toggle("active", item === button));
+        render();
+      }));
+      load();
+    })();
+  </script>
+</body>
+</html>
