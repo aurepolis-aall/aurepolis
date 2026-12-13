@@ -105,6 +105,23 @@
 
 
     .tab-panel { min-height: 55vh; }
+    .feed-heading-actions { display:flex; gap:7px; }
+    .feed-composer { margin-bottom:16px; padding:15px; border:1px solid var(--border); border-radius:13px; background:var(--surface); }
+    .feed-composer label, .feed-login-dialog label { display:block; margin-bottom:7px; color:var(--muted); font-size:12px; }
+    .feed-composer textarea, .feed-login-dialog input { width:100%; padding:11px 12px; border:1px solid var(--border); border-radius:9px; outline:none; background:var(--input); color:var(--text); font:inherit; font-size:13px; resize:vertical; }
+    .feed-composer textarea:focus, .feed-login-dialog input:focus { border-color:var(--accent); }
+    .feed-composer-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:10px; color:var(--muted); font-size:11px; }
+    .feed-publish { border:1px solid var(--accent); border-radius:9px; padding:9px 14px; background:var(--accent); color:#171717; font-size:12px; font-weight:750; cursor:pointer; }
+    .feed-publish:disabled { opacity:.55; cursor:wait; }
+    .feed-login-backdrop { position:fixed; inset:0; z-index:10001; display:grid; place-items:center; padding:16px; background:rgba(0,0,0,.72); }
+    .feed-login-dialog { width:min(420px,100%); padding:22px; border:1px solid var(--border); border-radius:16px; background:var(--surface); box-shadow:0 24px 80px rgba(0,0,0,.4); }
+    .feed-login-dialog h3 { margin:0 0 6px; font-size:19px; }
+    .feed-login-dialog > p:not(.feed-login-status) { margin:0 0 17px; color:var(--muted); font-size:12px; line-height:1.5; }
+    .feed-login-dialog input { margin-bottom:13px; }
+    .feed-login-status { min-height:18px; margin:2px 0 8px; color:#e08080; font-size:12px; }
+    .feed-login-actions { display:flex; justify-content:flex-end; gap:8px; }
+    .feed-post-admin { display:flex; justify-content:flex-end; margin-top:12px; }
+    .feed-post-delete { border:1px solid var(--border); border-radius:8px; padding:6px 9px; background:transparent; color:var(--muted); cursor:pointer; font-size:11px; }
     .feed-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:4px 0 18px; }
     .feed-heading h2 { margin:0; font-size:25px; letter-spacing:-.04em; }
     .feed-heading p { margin:5px 0 0; color:var(--muted); font-size:13px; }
@@ -207,10 +224,37 @@
           <h2>Feed</h2>
           <p>Noticias y publicaciones de Academia Legacy.</p>
         </div>
-        <button class="feed-refresh" id="feed-refresh" type="button" aria-label="Actualizar Feed">↻ Actualizar</button>
+        <div class="feed-heading-actions">
+          <button class="feed-refresh" id="feed-login-open" type="button">Acceso admin</button>
+          <button class="feed-refresh" id="feed-logout" type="button" hidden>Cerrar sesión</button>
+          <button class="feed-refresh" id="feed-refresh" type="button" aria-label="Actualizar Feed">↻</button>
+        </div>
       </div>
+      <section class="feed-composer" id="feed-composer" hidden>
+        <label for="feed-body">Nueva publicación</label>
+        <textarea id="feed-body" maxlength="10000" rows="5" placeholder="¿Qué quieres compartir con la comunidad?"></textarea>
+        <div class="feed-composer-footer">
+          <span id="feed-admin-label">Sesión de administrador</span>
+          <button class="feed-publish" id="feed-publish" type="button">Publicar</button>
+        </div>
+      </section>
       <p class="feed-status" id="feed-status" role="status" aria-live="polite">Cargando publicaciones…</p>
       <div class="feed-posts" id="feed-posts"></div>
+      <div class="feed-login-backdrop" id="feed-login-backdrop" hidden>
+        <form class="feed-login-dialog" id="feed-login-form">
+          <h3>Acceso de administrador</h3>
+          <p>Inicia sesión con la cuenta autorizada en Supabase.</p>
+          <label for="feed-email">Correo electrónico</label>
+          <input id="feed-email" type="email" autocomplete="username" required placeholder="correo@ejemplo.com">
+          <label for="feed-password">Contraseña</label>
+          <input id="feed-password" type="password" autocomplete="current-password" required placeholder="Contraseña de Supabase">
+          <p class="feed-login-status" id="feed-login-status" role="status"></p>
+          <div class="feed-login-actions">
+            <button type="button" class="feed-refresh" id="feed-login-cancel">Cancelar</button>
+            <button type="submit" class="feed-publish" id="feed-login-submit">Entrar</button>
+          </div>
+        </form>
+      </div>
     </section>
 
     <section id="panel-list" class="tab-panel" aria-label="Buscar y filtrar personajes" hidden>
@@ -269,6 +313,96 @@
       const feedPosts = document.getElementById("feed-posts");
       const feedStatus = document.getElementById("feed-status");
       const feedRefresh = document.getElementById("feed-refresh");
+      let feedAccessToken = "";
+      let feedAdminUser = null;
+      const feedComposer = document.getElementById("feed-composer");
+      const feedLoginOpen = document.getElementById("feed-login-open");
+      const feedLoginBackdrop = document.getElementById("feed-login-backdrop");
+      const feedLoginForm = document.getElementById("feed-login-form");
+      const feedLoginStatus = document.getElementById("feed-login-status");
+      const feedLoginSubmit = document.getElementById("feed-login-submit");
+      const feedPublish = document.getElementById("feed-publish");
+      const feedBody = document.getElementById("feed-body");
+      const feedLogout = document.getElementById("feed-logout");
+      function setFeedAdmin(user) {
+        feedAdminUser = user;
+        feedComposer.hidden = !user;
+        feedLoginOpen.hidden = !!user;
+        feedLogout.hidden = !user;
+        document.getElementById("feed-admin-label").textContent = user ? "Conectado como " + (user.email || "administrador") : "";
+      }
+      function closeFeedLogin() {
+        feedLoginBackdrop.hidden = true;
+        feedLoginForm.reset();
+        feedLoginStatus.textContent = "";
+      }
+      feedLoginOpen.addEventListener("click", () => { feedLoginBackdrop.hidden = false; document.getElementById("feed-email").focus(); });
+      document.getElementById("feed-login-cancel").addEventListener("click", closeFeedLogin);
+      feedLoginBackdrop.addEventListener("click", event => { if (event.target === feedLoginBackdrop) closeFeedLogin(); });
+      feedLoginForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        feedLoginSubmit.disabled = true;
+        feedLoginStatus.textContent = "Verificando cuenta…";
+        try {
+          const response = await fetch(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
+            method:"POST",
+            headers:{"Content-Type":"application/json","apikey":SUPABASE_PUBLISHABLE_KEY},
+            body:JSON.stringify({email:document.getElementById("feed-email").value.trim(),password:document.getElementById("feed-password").value}),
+            cache:"no-store"
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.msg || result.message || result.error_description || "No se pudo iniciar sesión.");
+          feedAccessToken = result.access_token;
+          const check = await fetch(SUPABASE_URL + "/rest/v1/feed_admins?select=user_id&user_id=eq." + encodeURIComponent(result.user.id), {
+            headers:{"apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer " + feedAccessToken},
+            cache:"no-store"
+          });
+          const membership = await check.json().catch(() => []);
+          if (!check.ok || !Array.isArray(membership) || membership.length === 0) {
+            feedAccessToken = "";
+            throw new Error("La cuenta inició sesión, pero no tiene permisos de administrador del Feed.");
+          }
+          setFeedAdmin(result.user);
+          closeFeedLogin();
+          feedStatus.textContent = "Sesión de administrador iniciada.";
+          await loadFeed();
+        } catch (err) {
+          feedLoginStatus.textContent = err.message;
+        } finally {
+          feedLoginSubmit.disabled = false;
+        }
+      });
+      feedLogout.addEventListener("click", async () => {
+        const token = feedAccessToken;
+        feedAccessToken = "";
+        setFeedAdmin(null);
+        try {
+          await fetch(SUPABASE_URL + "/auth/v1/logout", {method:"POST",headers:{"apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer " + token}});
+        } catch (_) {}
+        await loadFeed();
+      });
+      feedPublish.addEventListener("click", async () => {
+        const body = feedBody.value.trim();
+        if (!body || !feedAccessToken || !feedAdminUser) return;
+        feedPublish.disabled = true;
+        feedStatus.textContent = "Publicando…";
+        try {
+          const response = await fetch(SUPABASE_URL + "/rest/v1/feed_posts", {
+            method:"POST",
+            headers:{"Content-Type":"application/json","Prefer":"return=representation","apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer " + feedAccessToken},
+            body:JSON.stringify({body,created_by:feedAdminUser.id,published:true})
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.message || result.details || ("No se pudo publicar (HTTP " + response.status + ")."));
+          feedBody.value = "";
+          await loadFeed();
+          feedStatus.textContent = "Publicación publicada correctamente.";
+        } catch (err) {
+          feedStatus.textContent = err.message;
+        } finally {
+          feedPublish.disabled = false;
+        }
+      });
       function formatFeedDate(value) {
         const date = new Date(value);
         if (Number.isNaN(date.getTime())) return "";
@@ -292,6 +426,7 @@
           payload.forEach(post => {
             const article = document.createElement("article");
             article.className = "feed-post";
+            article.dataset.postId = post.id;
             const time = document.createElement("time");
             time.dateTime = post.created_at || "";
             time.textContent = formatFeedDate(post.created_at);
@@ -304,6 +439,31 @@
               img.alt = "Imagen de la publicación";
               img.loading = "lazy";
               article.appendChild(img);
+            }
+            if (feedAccessToken && feedAdminUser) {
+              const controls = document.createElement("div");
+              controls.className = "feed-post-admin";
+              const remove = document.createElement("button");
+              remove.type = "button";
+              remove.className = "feed-post-delete";
+              remove.textContent = "Eliminar publicación";
+              remove.addEventListener("click", async () => {
+                if (!confirm("¿Eliminar esta publicación del Feed?")) return;
+                remove.disabled = true;
+                try {
+                  const deleted = await fetch(SUPABASE_URL + "/rest/v1/feed_posts?id=eq." + encodeURIComponent(post.id), {
+                    method:"DELETE",
+                    headers:{"apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer " + feedAccessToken}
+                  });
+                  if (!deleted.ok) throw new Error("No se pudo eliminar (HTTP " + deleted.status + ").");
+                  await loadFeed();
+                } catch (err) {
+                  feedStatus.textContent = err.message;
+                  remove.disabled = false;
+                }
+              });
+              controls.appendChild(remove);
+              article.appendChild(controls);
             }
             feedPosts.appendChild(article);
           });
