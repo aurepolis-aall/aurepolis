@@ -143,15 +143,34 @@ def extract_user(post):
     if not name:
         return None
     profile_text = profile.get_text("\n", strip=True)
-    values = {
+    # ForoActivo representa a menudo raza, clase y sexo mediante imágenes;
+    # los valores están en los atributos alt/title, no en el texto visible.
+    image_values = []
+    for image in profile.select("img[alt], img[title]"):
+        value = clean(image.get("alt") or image.get("title") or "")
+        if value and value.casefold() != name.casefold() and value not in image_values:
+            image_values.append(value)
+
+    race = extract_labeled_value(profile_text, LABELS["raza"])
+    character_class = extract_labeled_value(profile_text, LABELS["clase"])
+    sex = extract_labeled_value(profile_text, LABELS["sexo"])
+
+    # Orden habitual del perfil de Legacy: raza, clase y sexo.
+    if race is None and len(image_values) >= 1:
+        race = image_values[0]
+    if character_class is None and len(image_values) >= 2:
+        character_class = image_values[1]
+    if sex is None and len(image_values) >= 3:
+        sex = image_values[2]
+
+    return {
         "nombre": name,
-        "raza": extract_labeled_value(profile_text, LABELS["raza"]),
-        "clase": extract_labeled_value(profile_text, LABELS["clase"]),
-        "sexo": extract_labeled_value(profile_text, LABELS["sexo"]),
+        "raza": race,
+        "clase": character_class,
+        "sexo": sex,
         "mensajes": as_number(extract_labeled_value(profile_text, LABELS["mensajes"])),
         "monedas": as_number(extract_labeled_value(profile_text, LABELS["monedas"])),
     }
-    return values
 
 
 def next_topic_pages(soup: BeautifulSoup, current_url: str):
