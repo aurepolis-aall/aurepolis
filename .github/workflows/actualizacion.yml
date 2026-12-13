@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   actualizar:
+    if: github.event_name == 'schedule' || github.actor == 'aurepolis-aall'
     runs-on: ubuntu-latest
     steps:
       - name: Descargar repositorio
