@@ -443,6 +443,29 @@
             if (feedAccessToken && feedAdminUser) {
               const controls = document.createElement("div");
               controls.className = "feed-post-admin";
+              const edit = document.createElement("button");
+              edit.type = "button";
+              edit.className = "feed-post-delete";
+              edit.textContent = "Editar";
+              edit.addEventListener("click", async () => {
+                const revised = prompt("Editar publicación:", post.body || "");
+                if (revised === null) return;
+                if (!revised.trim()) { feedStatus.textContent = "La publicación no puede quedar vacía."; return; }
+                edit.disabled = true;
+                try {
+                  const updated = await fetch(SUPABASE_URL + "/rest/v1/feed_posts?id=eq." + encodeURIComponent(post.id), {
+                    method:"PATCH",
+                    headers:{"Content-Type":"application/json","Prefer":"return=minimal","apikey":SUPABASE_PUBLISHABLE_KEY,"Authorization":"Bearer " + feedAccessToken},
+                    body:JSON.stringify({body:revised.trim(),updated_at:new Date().toISOString()})
+                  });
+                  if (!updated.ok) throw new Error("No se pudo editar (HTTP " + updated.status + ").");
+                  await loadFeed();
+                  feedStatus.textContent = "Publicación actualizada.";
+                } catch (err) {
+                  feedStatus.textContent = err.message;
+                  edit.disabled = false;
+                }
+              });
               const remove = document.createElement("button");
               remove.type = "button";
               remove.className = "feed-post-delete";
@@ -462,7 +485,7 @@
                   remove.disabled = false;
                 }
               });
-              controls.appendChild(remove);
+              controls.append(edit, remove);
               article.appendChild(controls);
             }
             feedPosts.appendChild(article);
