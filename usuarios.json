@@ -1,11 +1,20 @@
 {
-  "actualizado": "2026-12-13T04:45:24+00:00",
+  "actualizado": "2026-12-13T04:50:25+00:00",
   "tema": "https://academialegacy.activoforo.com/t5482-lista-oficial-de-usuarios",
   "paginas_consultadas": 1,
-  "publicaciones_leidas": 4,
-  "total_usuarios": 2,
+  "publicaciones_leidas": 6,
+  "total_usuarios": 3,
   "nota": "Inscripciones detectadas en el tema oficial. Se aceptan únicamente mensajes cuyo contenido completo sea «Presente» o «Presente.» (sin distinguir mayúsculas).",
   "usuarios": [
+    {
+      "id_foro": null,
+      "nombre": "Cuentacuentos",
+      "raza": "Humano",
+      "clase": "Luchador",
+      "sexo": "Masculino",
+      "mensajes": 134,
+      "monedas": 857
+    },
     {
       "id_foro": null,
       "nombre": "Diluc",
