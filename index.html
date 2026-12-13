@@ -164,6 +164,18 @@
     .chat-heading h2 { margin:0; font-size:25px; letter-spacing:-.04em; }
     .chat-heading p { margin:5px 0 0; color:var(--muted); font-size:13px; }
     .chat-logout { border:1px solid var(--border); border-radius:9px; padding:8px 11px; background:var(--surface); color:var(--muted); cursor:pointer; font-size:12px; }
+    .chat-profile { display:grid; grid-template-columns:58px minmax(0,1fr); gap:11px; align-items:center; margin:0 0 12px; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
+    .chat-avatar-preview { width:58px; height:58px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); object-fit:cover; }
+    .chat-profile-fields { min-width:0; }
+    .chat-profile-fields label { display:block; margin:0 0 5px; color:var(--muted); font-size:11px; }
+    .chat-profile-fields input { display:block; width:100%; min-width:0; min-height:37px; margin-bottom:7px; padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--input); color:var(--text); font:inherit; font-size:12px; }
+    .chat-profile-actions { display:flex; justify-content:flex-end; gap:7px; grid-column:1 / -1; }
+    .chat-profile-actions button { border:1px solid var(--accent); border-radius:8px; padding:8px 12px; background:var(--accent); color:#171717; font-size:11px; font-weight:750; cursor:pointer; }
+    .chat-profile-actions button:disabled { opacity:.55; cursor:wait; }
+    .chat-profile-hint { grid-column:1 / -1; margin:0; color:var(--muted); font-size:10px; line-height:1.4; }
+    .chat-author-line { display:flex; align-items:center; gap:7px; }
+    .chat-avatar { width:30px; height:30px; flex:0 0 30px; border:1px solid var(--border); border-radius:7px; background:var(--surface-2); object-fit:cover; }
+    .chat-avatar-fallback { display:grid; place-items:center; color:var(--accent); font-size:13px; font-weight:800; }
     .chat-messages { display:flex; flex-direction:column; gap:10px; min-height:240px; max-height:55vh; overflow:auto; padding:13px; border:1px solid var(--border); border-radius:13px; background:var(--surface); }
     .chat-message { display:flex; flex-direction:column; align-items:flex-start; max-width:88%; }
     .chat-message.mine { align-self:flex-end; align-items:flex-end; }
@@ -353,6 +365,19 @@
         <p class="chat-footnote">¿Todavía no tienes una cuenta? Solicita al administrador que habilite tu acceso.</p>
       </form>
       <div id="chat-room" hidden>
+        <form class="chat-profile" id="chat-profile-form">
+          <img class="chat-avatar-preview" id="chat-avatar-preview" alt="Vista previa del avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='58' height='58'%3E%3Crect width='100%25' height='100%25' fill='%23202735'/%3E%3Ctext x='50%25' y='55%25' text-anchor='middle' font-size='23' fill='%23d6b878'%3E%E2%98%BA%3C/text%3E%3C/svg%3E">
+          <div class="chat-profile-fields">
+            <label for="chat-character-name">Nombre de personaje</label>
+            <input id="chat-character-name" type="text" minlength="2" maxlength="40" required placeholder="Ej.: Jellal Fernandes">
+            <label for="chat-avatar-url">Avatar de Imgur (opcional)</label>
+            <input id="chat-avatar-url" type="url" placeholder="https://i.imgur.com/imagen.png">
+          </div>
+          <p class="chat-profile-hint">Usa el nombre con el que quieres aparecer. Para el avatar, pega un enlace directo a la imagen de Imgur.</p>
+          <div class="chat-profile-actions">
+            <button id="chat-profile-save" type="submit">Guardar perfil</button>
+          </div>
+        </form>
         <div class="chat-messages" id="chat-messages" role="log" aria-live="polite" aria-label="Mensajes del chat"></div>
         <form class="chat-compose" id="chat-compose">
           <textarea id="chat-input" maxlength="500" rows="2" required placeholder="Escribe un mensaje…"></textarea>
@@ -678,7 +703,7 @@
         });
       });
 
-      // Chat general: usa el mismo proyecto Supabase y solo conecta Realtime mientras la pestaña está abierta.
+      // Chat general: perfil de personaje y avatar por usuario, con Realtime solo al abrir la pestaña.
       const chatLogin = document.getElementById("chat-login");
       const chatLoginSubmit = document.getElementById("chat-login-submit");
       const chatEmail = document.getElementById("chat-email");
@@ -690,189 +715,230 @@
       const chatInput = document.getElementById("chat-input");
       const chatSend = document.getElementById("chat-send");
       const chatLogout = document.getElementById("chat-logout");
+      const chatProfileForm = document.getElementById("chat-profile-form");
+      const chatProfileName = document.getElementById("chat-character-name");
+      const chatAvatarUrl = document.getElementById("chat-avatar-url");
+      const chatAvatarPreview = document.getElementById("chat-avatar-preview");
+      const chatProfileSave = document.getElementById("chat-profile-save");
       const chatClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-        auth: {
-          persistSession: true,
-          autoRefreshToken: true,
-          detectSessionInUrl: false,
-          storageKey: "academia-legacy-chat-auth"
-        }
+        auth: { persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, storageKey:"academia-legacy-chat-auth" }
       });
-      let chatUser = null;
-      let chatIsAdmin = false;
-      let chatChannel = null;
-      let chatKnownIds = new Set();
-      let chatLoading = false;
+      let chatUser = null, chatIsAdmin = false, chatChannel = null, chatKnownIds = new Set(), chatLoading = false;
+      let chatProfiles = new Map(), chatRows = [];
 
-      function chatDisplayName(user) {
+      function chatFallbackName(user) {
         const metadata = user && user.user_metadata ? user.user_metadata : {};
-        const value = metadata.full_name || metadata.name || metadata.display_name ||
-          (user && user.email ? user.email.split("@")[0] : "Usuario");
-        return String(value).trim().slice(0, 60) || "Usuario";
+        return String(metadata.full_name || metadata.name || metadata.display_name ||
+          (user && user.email ? user.email.split("@")[0] : "Aventurero")).trim().slice(0,40) || "Aventurero";
+      }
+      function chatDisplayName(user) {
+        const profile = user && chatProfiles.get(user.id);
+        return profile && profile.character_name ? profile.character_name : chatFallbackName(user);
       }
       function chatSetStatus(message, error = false) {
         chatStatus.textContent = message;
         chatStatus.style.color = error ? "#e08080" : "";
       }
-      function chatRemoveMessage(id) {
-        const item = chatMessages.querySelector('[data-message-id="' + CSS.escape(String(id)) + '"]');
-        if (item) item.remove();
-        chatKnownIds.delete(String(id));
-      }
-      function chatRenderMessage(row) {
-        if (!row || !row.id || chatKnownIds.has(String(row.id))) return;
-        chatKnownIds.add(String(row.id));
-        const article = document.createElement("article");
-        article.className = "chat-message" + (chatUser && row.user_id === chatUser.id ? " mine" : "");
-        article.dataset.messageId = row.id;
-        const meta = document.createElement("div");
-        meta.className = "chat-meta";
-        const author = document.createElement("span");
-        author.className = "chat-author";
-        author.textContent = row.author_name || "Usuario";
-        const time = document.createElement("time");
-        time.dateTime = row.created_at;
-        time.textContent = new Date(row.created_at).toLocaleString("es-CL", {
-          day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
-        });
-        meta.append(author, time);
-        const bubble = document.createElement("div");
-        bubble.className = "chat-bubble";
-        const body = document.createElement("div");
-        body.className = "chat-body";
-        body.textContent = row.body || "";
-        bubble.append(body);
-        article.append(meta, bubble);
-        if (chatIsAdmin) {
-          const remove = document.createElement("button");
-          remove.type = "button";
-          remove.className = "chat-delete";
-          remove.textContent = "Eliminar mensaje";
-          remove.addEventListener("click", async () => {
-            if (!confirm("¿Eliminar este mensaje del chat?")) return;
-            remove.disabled = true;
-            const { error } = await chatClient.from("chat_messages").delete().eq("id", row.id);
-            if (error) {
-              chatSetStatus("No se pudo eliminar el mensaje: " + error.message, true);
-              remove.disabled = false;
-            } else {
-              chatRemoveMessage(row.id);
-              chatSetStatus("Mensaje eliminado.");
-            }
-          });
-          article.append(remove);
+      function chatNormalizeImgur(raw) {
+        const value = String(raw || "").trim();
+        if (!value) return null;
+        let url;
+        try { url = new URL(value); } catch (_) { throw new Error("El enlace de Imgur no parece válido."); }
+        if (url.protocol !== "https:") throw new Error("El enlace del avatar debe usar HTTPS.");
+        const host = url.hostname.toLowerCase();
+        if (host === "imgur.com" || host === "www.imgur.com") {
+          const parts = url.pathname.split("/").filter(Boolean);
+          if (!parts.length || ["a","gallery","t"].includes(parts[0].toLowerCase())) {
+            throw new Error("Pega el enlace directo de una sola imagen, no el de un álbum.");
+          }
+          const id = parts[0].replace(/\.(png|jpe?g|gif|webp|avif)$/i,"");
+          if (!/^[a-z0-9]+$/i.test(id)) throw new Error("No pude reconocer esa imagen de Imgur.");
+          return "https://i.imgur.com/" + id + ".jpg";
         }
-        chatMessages.append(article);
-        chatMessages.scrollTop = chatMessages.scrollHeight;
+        if (host !== "i.imgur.com" || !/\.(png|jpe?g|gif|webp|avif)$/i.test(url.pathname)) {
+          throw new Error("Usa un enlace directo de i.imgur.com terminado en .jpg, .png, .gif o .webp.");
+        }
+        return url.href;
       }
-      async function chatLoadMessages() {
+      function chatUpdateAvatarPreview() {
+        let url = "";
+        try { url = chatNormalizeImgur(chatAvatarUrl.value) || ""; } catch (_) {}
+        chatAvatarPreview.src = url || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='58' height='58'%3E%3Crect width='100%25' height='100%25' fill='%23202735'/%3E%3Ctext x='50%25' y='55%25' text-anchor='middle' font-size='23' fill='%23d6b878'%3E%E2%98%BA%3C/text%3E%3C/svg%3E";
+      }
+      chatAvatarUrl.addEventListener("input", chatUpdateAvatarPreview);
+      chatAvatarPreview.addEventListener("error", () => { chatAvatarPreview.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='58' height='58'%3E%3Crect width='100%25' height='100%25' fill='%23202735'/%3E%3Ctext x='50%25' y='55%25' text-anchor='middle' font-size='23' fill='%23d6b878'%3E?%3C/text%3E%3C/svg%3E"; });
+      async function chatLoadProfiles(userIds) {
+        const ids = [...new Set((userIds || []).filter(Boolean))];
+        if (!ids.length) return;
+        const { data, error } = await chatClient.from("chat_profiles")
+          .select("user_id,character_name,avatar_url").in("user_id", ids);
+        if (error) throw error;
+        (data || []).forEach(profile => chatProfiles.set(profile.user_id, profile));
+      }
+      function chatRenderMessages() {
         chatKnownIds.clear();
         chatMessages.replaceChildren();
-        const { data, error } = await chatClient
-          .from("chat_messages")
-          .select("id,user_id,author_name,body,created_at")
-          .order("created_at", { ascending: false })
-          .limit(50);
-        if (error) throw error;
-        (data || []).reverse().forEach(chatRenderMessage);
-        if (!data || data.length === 0) {
-          const emptyMessage = document.createElement("div");
-          emptyMessage.className = "chat-empty";
-          emptyMessage.textContent = "Todavía no hay mensajes. ¡Inicia la conversación!";
-          chatMessages.append(emptyMessage);
+        chatRows.forEach(row => {
+          if (!row || !row.id) return;
+          chatKnownIds.add(String(row.id));
+          const profile = chatProfiles.get(row.user_id);
+          const article = document.createElement("article");
+          article.className = "chat-message" + (chatUser && row.user_id === chatUser.id ? " mine" : "");
+          article.dataset.messageId = row.id;
+          const meta = document.createElement("div");
+          meta.className = "chat-meta";
+          const authorLine = document.createElement("div");
+          authorLine.className = "chat-author-line";
+          const avatar = document.createElement("img");
+          avatar.className = "chat-avatar";
+          avatar.alt = "";
+          avatar.loading = "lazy";
+          avatar.referrerPolicy = "no-referrer";
+          if (profile && profile.avatar_url) avatar.src = profile.avatar_url;
+          else {
+            avatar.classList.add("chat-avatar-fallback");
+            avatar.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Crect width='100%25' height='100%25' fill='%23202735'/%3E%3Ctext x='50%25' y='60%25' text-anchor='middle' font-size='16' fill='%23d6b878'%3E%E2%98%BA%3C/text%3E%3C/svg%3E";
+          }
+          const author = document.createElement("span");
+          author.className = "chat-author";
+          author.textContent = profile && profile.character_name ? profile.character_name : (row.author_name || "Usuario");
+          authorLine.append(avatar, author);
+          const time = document.createElement("time");
+          time.dateTime = row.created_at;
+          time.textContent = new Date(row.created_at).toLocaleString("es-CL", {day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+          meta.append(authorLine, time);
+          const bubble = document.createElement("div");
+          bubble.className = "chat-bubble";
+          const body = document.createElement("div");
+          body.className = "chat-body";
+          body.textContent = row.body || "";
+          bubble.append(body);
+          article.append(meta, bubble);
+          if (chatIsAdmin) {
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "chat-delete";
+            remove.textContent = "Eliminar mensaje";
+            remove.addEventListener("click", async () => {
+              if (!confirm("¿Eliminar este mensaje del chat?")) return;
+              remove.disabled = true;
+              const { error } = await chatClient.from("chat_messages").delete().eq("id", row.id);
+              if (error) { chatSetStatus("No se pudo eliminar el mensaje: " + error.message, true); remove.disabled = false; }
+              else { chatRows = chatRows.filter(item => item.id !== row.id); chatRenderMessages(); chatSetStatus("Mensaje eliminado."); }
+            });
+            article.append(remove);
+          }
+          chatMessages.append(article);
+        });
+        if (!chatRows.length) {
+          const empty = document.createElement("div");
+          empty.className = "chat-empty";
+          empty.textContent = "Todavía no hay mensajes. ¡Inicia la conversación!";
+          chatMessages.append(empty);
         }
         chatMessages.scrollTop = chatMessages.scrollHeight;
       }
+      async function chatLoadProfileEditor() {
+        const { data, error } = await chatClient.from("chat_profiles")
+          .select("user_id,character_name,avatar_url").eq("user_id", chatUser.id).maybeSingle();
+        if (error) throw error;
+        const profile = data || {user_id:chatUser.id,character_name:chatFallbackName(chatUser),avatar_url:null};
+        chatProfiles.set(chatUser.id, profile);
+        chatProfileName.value = profile.character_name;
+        chatAvatarUrl.value = profile.avatar_url || "";
+        chatUpdateAvatarPreview();
+      }
+      chatProfileForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        const character_name = chatProfileName.value.trim();
+        if (character_name.length < 2 || character_name.length > 40) {
+          chatSetStatus("El nombre debe tener entre 2 y 40 caracteres.", true); return;
+        }
+        let avatar_url;
+        try { avatar_url = chatNormalizeImgur(chatAvatarUrl.value); }
+        catch (err) { chatSetStatus(err.message, true); return; }
+        chatProfileSave.disabled = true;
+        chatSetStatus("Guardando tu identidad de personaje…");
+        try {
+          const { data, error } = await chatClient.from("chat_profiles").upsert({
+            user_id:chatUser.id, character_name, avatar_url, updated_at:new Date().toISOString()
+          }, {onConflict:"user_id"}).select("user_id,character_name,avatar_url").single();
+          if (error) throw error;
+          chatProfiles.set(chatUser.id, data);
+          chatRenderMessages();
+          chatSetStatus("Perfil guardado. Ahora aparecerás como " + data.character_name + ".");
+        } catch (err) {
+          chatSetStatus("No se pudo guardar el perfil: " + err.message, true);
+        } finally { chatProfileSave.disabled = false; }
+      });
+      function chatRemoveMessage(id) {
+        chatRows = chatRows.filter(row => String(row.id) !== String(id));
+        chatRenderMessages();
+      }
+      async function chatLoadMessages() {
+        const { data, error } = await chatClient.from("chat_messages")
+          .select("id,user_id,author_name,body,created_at").order("created_at", {ascending:false}).limit(50);
+        if (error) throw error;
+        chatRows = (data || []).reverse();
+        await chatLoadProfiles(chatRows.map(row => row.user_id).concat(chatUser.id));
+        chatRenderMessages();
+      }
       async function chatCheckAdmin() {
-        const { data, error } = await chatClient
-          .from("feed_admins")
-          .select("user_id")
-          .eq("user_id", chatUser.id)
-          .maybeSingle();
+        const { data, error } = await chatClient.from("feed_admins")
+          .select("user_id").eq("user_id", chatUser.id).maybeSingle();
         chatIsAdmin = !error && !!data;
       }
       async function chatStartRealtime() {
-        if (chatChannel) {
-          await chatClient.removeChannel(chatChannel);
-          chatChannel = null;
-        }
-        chatChannel = chatClient
-          .channel("academia-legacy-general-chat")
-          .on("postgres_changes", {
-            event: "INSERT", schema: "public", table: "chat_messages"
-          }, payload => {
-            const empty = chatMessages.querySelector(".chat-empty");
-            if (empty) empty.remove();
-            chatRenderMessage(payload.new);
+        if (chatChannel) { await chatClient.removeChannel(chatChannel); chatChannel = null; }
+        chatChannel = chatClient.channel("academia-legacy-general-chat")
+          .on("postgres_changes", {event:"INSERT",schema:"public",table:"chat_messages"}, async payload => {
+            const row = payload.new;
+            try { await chatLoadProfiles([row.user_id]); } catch (_) {}
+            if (!chatRows.some(item => item.id === row.id)) {
+              chatRows.push(row);
+              if (chatRows.length > 50) chatRows.shift();
+              chatRenderMessages();
+            }
           })
-          .on("postgres_changes", {
-            event: "DELETE", schema: "public", table: "chat_messages"
-          }, payload => {
+          .on("postgres_changes", {event:"DELETE",schema:"public",table:"chat_messages"}, payload => {
             if (payload.old && payload.old.id) chatRemoveMessage(payload.old.id);
           })
           .subscribe(status => {
-            if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-              chatSetStatus("La conexión en tiempo real tuvo un problema. Puedes seguir enviando mensajes y volver a abrir la pestaña.", true);
-            } else if (status === "SUBSCRIBED") {
-              chatSetStatus("Conectado al chat como " + chatDisplayName(chatUser) + ".");
-            }
+            if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") chatSetStatus("La conexión en tiempo real tuvo un problema. Vuelve a abrir la pestaña para reconectar.", true);
+            else if (status === "SUBSCRIBED") chatSetStatus("Conectado al chat como " + chatDisplayName(chatUser) + ".");
           });
       }
       async function chatStopRealtime() {
-        if (chatChannel) {
-          const channel = chatChannel;
-          chatChannel = null;
-          await chatClient.removeChannel(channel);
-        }
+        if (chatChannel) { const channel = chatChannel; chatChannel = null; await chatClient.removeChannel(channel); }
       }
       async function startChat() {
         if (chatLoading) return;
         chatLoading = true;
         try {
-          if (!window.supabase || !window.supabase.createClient) {
-            throw new Error("No se pudo cargar el cliente de Supabase. Recarga la página e inténtalo otra vez.");
-          }
+          if (!window.supabase || !window.supabase.createClient) throw new Error("No se pudo cargar el cliente de Supabase. Recarga la página.");
           const { data, error } = await chatClient.auth.getSession();
           if (error) throw error;
           if (!data.session) {
-            chatUser = null;
-            chatLogin.hidden = false;
-            chatRoom.hidden = true;
-            chatLogout.hidden = true;
-            chatSetStatus("Inicia sesión con tu cuenta de Academia Legacy.");
-            return;
+            chatUser = null; chatLogin.hidden = false; chatRoom.hidden = true; chatLogout.hidden = true;
+            chatSetStatus("Inicia sesión con tu cuenta de Academia Legacy."); return;
           }
           chatUser = data.session.user;
-          chatLogin.hidden = true;
-          chatRoom.hidden = false;
-          chatLogout.hidden = false;
+          chatLogin.hidden = true; chatRoom.hidden = false; chatLogout.hidden = false;
           await chatCheckAdmin();
+          await chatLoadProfileEditor();
           await chatLoadMessages();
           await chatStartRealtime();
-        } catch (err) {
-          chatSetStatus("No se pudo abrir el chat: " + err.message, true);
-        } finally {
-          chatLoading = false;
-        }
+        } catch (err) { chatSetStatus("No se pudo abrir el chat: " + err.message, true); }
+        finally { chatLoading = false; }
       }
       chatLogin.addEventListener("submit", async event => {
-        event.preventDefault();
-        chatLoginSubmit.disabled = true;
-        chatSetStatus("Verificando cuenta…");
+        event.preventDefault(); chatLoginSubmit.disabled = true; chatSetStatus("Verificando cuenta…");
         try {
-          const { data, error } = await chatClient.auth.signInWithPassword({
-            email: chatEmail.value.trim(),
-            password: chatPassword.value
-          });
+          const { data, error } = await chatClient.auth.signInWithPassword({email:chatEmail.value.trim(),password:chatPassword.value});
           if (error) throw error;
-          chatUser = data.user;
-          chatPassword.value = "";
-          await startChat();
-        } catch (err) {
-          chatSetStatus("No se pudo iniciar sesión. Comprueba tu correo y contraseña: " + err.message, true);
-        } finally {
-          chatLoginSubmit.disabled = false;
-        }
+          chatUser = data.user; chatPassword.value = ""; await startChat();
+        } catch (err) { chatSetStatus("No se pudo iniciar sesión. Comprueba tu correo y contraseña: " + err.message, true); }
+        finally { chatLoginSubmit.disabled = false; }
       });
       chatCompose.addEventListener("submit", async event => {
         event.preventDefault();
@@ -880,37 +946,19 @@
         if (!body || !chatUser) return;
         chatSend.disabled = true;
         try {
-          const { data, error } = await chatClient
-            .from("chat_messages")
-            .insert({
-              user_id: chatUser.id,
-              author_name: chatDisplayName(chatUser),
-              body
-            })
-            .select("id,user_id,author_name,body,created_at")
-            .single();
+          const { data, error } = await chatClient.from("chat_messages").insert({
+            user_id:chatUser.id, author_name:chatDisplayName(chatUser), body
+          }).select("id,user_id,author_name,body,created_at").single();
           if (error) throw error;
-          const empty = chatMessages.querySelector(".chat-empty");
-          if (empty) empty.remove();
-          chatRenderMessage(data);
-          chatInput.value = "";
-          chatSetStatus("Mensaje enviado.");
-        } catch (err) {
-          chatSetStatus("No se pudo enviar el mensaje: " + err.message, true);
-        } finally {
-          chatSend.disabled = false;
-          chatInput.focus();
-        }
+          if (!chatRows.some(item => item.id === data.id)) { chatRows.push(data); if (chatRows.length > 50) chatRows.shift(); chatRenderMessages(); }
+          chatInput.value = ""; chatSetStatus("Mensaje enviado.");
+        } catch (err) { chatSetStatus("No se pudo enviar el mensaje: " + err.message, true); }
+        finally { chatSend.disabled = false; chatInput.focus(); }
       });
       chatLogout.addEventListener("click", async () => {
-        await chatStopRealtime();
-        await chatClient.auth.signOut();
-        chatUser = null;
-        chatIsAdmin = false;
-        chatMessages.replaceChildren();
-        chatRoom.hidden = true;
-        chatLogin.hidden = false;
-        chatLogout.hidden = true;
+        await chatStopRealtime(); await chatClient.auth.signOut();
+        chatUser = null; chatIsAdmin = false; chatRows = []; chatProfiles.clear(); chatKnownIds.clear();
+        chatMessages.replaceChildren(); chatRoom.hidden = true; chatLogin.hidden = false; chatLogout.hidden = true;
         chatSetStatus("Sesión cerrada.");
       });
 
