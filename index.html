@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10131a">
-  <title>Lista de Usuarios | Academia Legacy</title>
+  <title>Academia Legacy</title>
   <style>
     * { box-sizing: border-box; }
     :root {
@@ -105,6 +105,17 @@
 
 
     .tab-panel { min-height: 55vh; }
+    .feed-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:4px 0 18px; }
+    .feed-heading h2 { margin:0; font-size:25px; letter-spacing:-.04em; }
+    .feed-heading p { margin:5px 0 0; color:var(--muted); font-size:13px; }
+    .feed-refresh { border:1px solid var(--border); border-radius:9px; padding:9px 11px; background:var(--surface); color:var(--text); cursor:pointer; font-size:12px; }
+    .feed-status { color:var(--muted); font-size:12px; margin:0 0 12px; }
+    .feed-posts { display:grid; gap:12px; }
+    .feed-post { padding:17px; border:1px solid var(--border); border-radius:14px; background:var(--surface); box-shadow:var(--shadow); }
+    .feed-post time { display:block; margin-bottom:10px; color:var(--muted); font-size:11px; }
+    .feed-post p { margin:0; line-height:1.65; font-size:14px; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .feed-post img { display:block; max-width:100%; max-height:460px; margin-top:12px; border-radius:10px; object-fit:contain; }
+
     .feed-empty, .chat-empty {
       display:grid; place-items:center; min-height:260px; padding:28px 20px;
       border:1px solid var(--border); border-radius:14px; background:var(--surface);
@@ -114,7 +125,7 @@
     .bottom-nav {
       position:fixed; z-index:15; left:50%; bottom:0; transform:translateX(-50%);
       display:grid; grid-template-columns:repeat(3,1fr); gap:5px;
-      width:min(760px,100%); padding:9px 12px calc(9px + env(safe-area-inset-bottom));
+      width:min(760px,100%); min-height:72px; padding:9px 12px calc(9px + env(safe-area-inset-bottom));
       border:1px solid var(--border); border-bottom:0; border-radius:16px 16px 0 0;
       background:color-mix(in srgb, var(--surface) 94%, transparent);
       box-shadow:0 -8px 30px rgba(0,0,0,.18); backdrop-filter:blur(16px);
@@ -147,8 +158,8 @@
   <main class="shell">
     <header class="header">
       <div>
-        <h1>Lista de usuarios</h1>
-        <p class="subtitle">Personajes inscritos en Academia Legacy.</p>
+        <h1>Academia Legacy</h1>
+        <p class="subtitle">Comunidad · Publicaciones · Personajes</p>
       </div>
       <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Cambiar a tema claro" title="Cambiar tema">☀️</button>
     </header>
@@ -191,13 +202,15 @@
     </div>
 
     <section id="panel-feed" class="tab-panel" aria-label="Feed">
-      <div class="feed-empty">
+      <div class="feed-heading">
         <div>
-          <strong>Feed de Academia Legacy</strong>
-          Las publicaciones de la comunidad aparecerán aquí.
-          <br>El espacio está preparado para conectar Supabase.
+          <h2>Feed</h2>
+          <p>Noticias y publicaciones de Academia Legacy.</p>
         </div>
+        <button class="feed-refresh" id="feed-refresh" type="button" aria-label="Actualizar Feed">↻ Actualizar</button>
       </div>
+      <p class="feed-status" id="feed-status" role="status" aria-live="polite">Cargando publicaciones…</p>
+      <div class="feed-posts" id="feed-posts"></div>
     </section>
 
     <section id="panel-list" class="tab-panel" aria-label="Buscar y filtrar personajes" hidden>
@@ -249,6 +262,63 @@
       const error = document.getElementById("error");
       let users = [];
       let userMessages = {};
+
+      // Feed público: solo lectura desde Supabase; RLS limita el contenido a publicaciones publicadas.
+      const SUPABASE_URL = "https://jkcuigxxiukmjugixifs.supabase.co";
+      const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_Cn7byjMDZdRxQJDWGr21FQ_8DwbdAyG";
+      const feedPosts = document.getElementById("feed-posts");
+      const feedStatus = document.getElementById("feed-status");
+      const feedRefresh = document.getElementById("feed-refresh");
+      function formatFeedDate(value) {
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return "";
+        return new Intl.DateTimeFormat("es-CL", { dateStyle:"medium", timeStyle:"short" }).format(date);
+      }
+      async function loadFeed() {
+        feedStatus.textContent = "Cargando publicaciones…";
+        feedRefresh.disabled = true;
+        try {
+          const url = SUPABASE_URL + "/rest/v1/feed_posts?select=id,body,image_path,created_at&published=eq.true&order=created_at.desc&limit=50";
+          const response = await fetch(url, {
+            headers: {
+              "apikey": SUPABASE_PUBLISHABLE_KEY,
+              "Authorization": "Bearer " + SUPABASE_PUBLISHABLE_KEY
+            },
+            cache:"no-store"
+          });
+          const payload = await response.json().catch(() => []);
+          if (!response.ok) throw new Error(payload.message || payload.error || ("HTTP " + response.status));
+          feedPosts.replaceChildren();
+          payload.forEach(post => {
+            const article = document.createElement("article");
+            article.className = "feed-post";
+            const time = document.createElement("time");
+            time.dateTime = post.created_at || "";
+            time.textContent = formatFeedDate(post.created_at);
+            const body = document.createElement("p");
+            body.textContent = post.body || "";
+            article.append(time, body);
+            if (post.image_path && /^https:\/\//i.test(post.image_path)) {
+              const img = document.createElement("img");
+              img.src = post.image_path;
+              img.alt = "Imagen de la publicación";
+              img.loading = "lazy";
+              article.appendChild(img);
+            }
+            feedPosts.appendChild(article);
+          });
+          feedStatus.textContent = payload.length
+            ? payload.length + (payload.length === 1 ? " publicación" : " publicaciones")
+            : "Todavía no hay publicaciones. Cuando se publique la primera, aparecerá aquí.";
+        } catch (err) {
+          feedStatus.textContent = "No se pudo cargar el Feed: " + err.message;
+          console.error("Error al cargar Feed:", err);
+        } finally {
+          feedRefresh.disabled = false;
+        }
+      }
+      feedRefresh.addEventListener("click", loadFeed);
+      loadFeed();
 
       // Navegación inferior entre Feed, Lista y Chat general.
       const tabButtons = [...document.querySelectorAll(".nav-tab")];
