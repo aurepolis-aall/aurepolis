@@ -485,14 +485,34 @@
           if (!data || !Array.isArray(data.usuarios)) throw new Error("Formato de usuarios.json no válido");
           users = data.usuarios;
           try {
-            const messagesResponse = await fetch("./mensajes.json", { cache:"no-store" });
-            if (messagesResponse.ok) {
-              const messagesData = await messagesResponse.json();
-              if (messagesData && messagesData.mensajes && typeof messagesData.mensajes === "object") {
-                userMessages = messagesData.mensajes;
-              }
+            // Los mensajes se consultan directamente al Worker para que
+            // todos los visitantes vean siempre la versión más reciente.
+            const messagesResponse = await fetch(ADMIN_ENDPOINT + "/mensajes", {
+              method: "GET",
+              cache: "no-store"
+            });
+
+            const messagesData = await messagesResponse.json().catch(() => ({}));
+
+            if (!messagesResponse.ok) {
+              throw new Error(
+                messagesData.error ||
+                ("No se pudieron cargar los mensajes (HTTP " + messagesResponse.status + ").")
+              );
             }
-          } catch (_) {
+
+            if (
+              messagesData &&
+              messagesData.mensajes &&
+              typeof messagesData.mensajes === "object" &&
+              !Array.isArray(messagesData.mensajes)
+            ) {
+              userMessages = messagesData.mensajes;
+            } else {
+              throw new Error("El Worker devolvió un formato de mensajes no válido.");
+            }
+          } catch (messageError) {
+            console.error("Error al cargar mensajes públicos:", messageError);
             userMessages = {};
           }
           fillFilter(raceFilter, users.map(user => user.raza), "Todas las razas");
