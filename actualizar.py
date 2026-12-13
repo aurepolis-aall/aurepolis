@@ -56,11 +56,20 @@ def allowed_topic_url(url: str) -> bool:
 
 def fetch_page(session: requests.Session, url: str) -> str:
     if not allowed_topic_url(url):
-        raise RuntimeError(f"Se rechazó una URL fuera del tema oficial: {url}")
-    response = session.get(url, headers=HEADERS, timeout=TIMEOUT)
+        parsed = urlparse(url)
+        raise RuntimeError(
+            f"URL inicial rechazada: scheme={parsed.scheme!r}, host={parsed.hostname!r}, "
+            f"path={parsed.path!r}. URL={url!r}"
+        )
+    response = session.get(url, headers=HEADERS, timeout=TIMEOUT, allow_redirects=True)
     response.raise_for_status()
     if not allowed_topic_url(response.url):
-        raise RuntimeError(f"El foro redirigió fuera del tema permitido: {response.url}")
+        parsed = urlparse(response.url)
+        raise RuntimeError(
+            "El foro redirigió a una dirección distinta del tema oficial. "
+            f"Destino final: scheme={parsed.scheme!r}, host={parsed.hostname!r}, "
+            f"path={parsed.path!r}, url={response.url!r}"
+        )
     response.encoding = response.apparent_encoding or response.encoding
     return response.text
 
