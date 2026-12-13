@@ -1,0 +1,45 @@
+name: Actualizar Lista de Usuarios
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 23 * * *"
+      timezone: "America/Santiago"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: actualizar-lista-usuarios
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Extraer usuarios del tema oficial
+        run: python actualizar.py
+
+      - name: Guardar cambios
+        run: |
+          if git diff --quiet -- usuarios.json; then
+            echo "La lista no presenta cambios."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add usuarios.json
+          git commit -m "Actualizar Lista de Usuarios"
+          git push
