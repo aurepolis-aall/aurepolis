@@ -4,26 +4,27 @@ Página pública de la **Lista de Usuarios** de Academia Legacy.
 
 ## Archivos
 
-- `index.html`: interfaz web; lee el JSON y presenta los usuarios.
+- `index.html`: interfaz web con buscador, ordenamiento y acceso a la actualización manual.
 - `usuarios.json`: datos que consume la página.
+- `actualizar.py`: lee exclusivamente el tema oficial de usuarios, detecta publicaciones cuyo contenido completo sea `Presente` o `Presente.` y extrae el perfil del autor.
+- `requirements.txt`: dependencias Python.
+- `.github/workflows/actualizacion.yml`: ejecución diaria y manual mediante GitHub Actions.
 
 ## Publicación con GitHub Pages
 
-1. Abrir **Settings → Pages**.
-2. En **Build and deployment → Source**, elegir **Deploy from a branch**.
-3. Elegir la rama **main** y la carpeta **/(root)**.
-4. Pulsar **Save**.
+Configurar **Settings → Pages → Deploy from a branch → main → /(root)**.
 
-La dirección del sitio será:
+Sitio: https://aurepolis-aall.github.io/aurepolis/
 
-https://aurepolis-aall.github.io/aurepolis/
+## Actualización
 
-## Estado actual
+- Automática: todos los días a las 23:00, hora de Chile (`America/Santiago`).
+- Manual: botón **ACTUALIZAR AHORA** de la página; abre el flujo de GitHub Actions.
+- La ejecución manual solo continúa si quien la inicia es `aurepolis-aall`. GitHub exige iniciar sesión y permisos de escritura en el repositorio.
+- El flujo conserva `usuarios.json` si no encuentra inscripciones válidas, para no publicar accidentalmente una lista vacía.
 
-El JSON contiene un registro provisional de Jellal Fernandes (766 mensajes y 7.507 monedas), basado en los datos visibles en el tema oficial. Todavía no está conectada la actualización automática: hasta completar esa integración, los datos publicados no se actualizarán solos.
-
-## Fuente
+## Fuente única
 
 https://academialegacy.activoforo.com/t5482-lista-oficial-de-usuarios
 
-El repositorio y la página son públicos. No almacenar contraseñas, tokens, cookies ni credenciales aquí.
+El extractor rechaza redirecciones y URLs que no pertenezcan al tema oficial. No usa búsquedas globales del foro ni credenciales de usuario.
