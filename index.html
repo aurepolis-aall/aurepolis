@@ -271,27 +271,6 @@
       </section>
     </div>
 
-    <section id="panel-forum" class="tab-panel" aria-label="Foro" hidden>
-      <div class="feed-heading">
-        <div>
-          <h2>Foro</h2>
-          <p>Academia Legacy · Foro de rol literario.</p>
-        </div>
-        <a class="feed-refresh" href="https://academialegacy.activoforo.com/" target="_self" style="text-decoration:none">Entrar al foro en esta ventana ↗</a>
-      </div>
-      <div style="overflow:hidden;border:1px solid var(--border);border-radius:13px;background:var(--surface)">
-        <iframe
-          id="legacy-forum-frame"
-          title="Foro de Academia Legacy"
-          data-src="https://academialegacy.activoforo.com/"
-          loading="lazy"
-          referrerpolicy="strict-origin-when-cross-origin"
-          style="display:block;width:100%;height:calc(100vh - 190px);min-height:620px;border:0;background:white"
-        ></iframe>
-      </div>
-      <p class="feed-status" style="margin-top:9px">Si el foro no se muestra aquí, pulsa «Entrar al foro en esta ventana». En la APK se abrirá dentro de la propia aplicación (WebView), sin lanzar un navegador externo. Para volver a Legacy, usa el botón Atrás del dispositivo.</p>
-    </section>
-
     <section id="panel-feed" class="tab-panel" aria-label="Feed">
       <div class="feed-heading">
         <div>
@@ -704,19 +683,25 @@
       feedRefresh.addEventListener("click", loadFeed);
       loadFeed();
 
-      // Navegación inferior entre Feed, Lista y Chat general.
+      // Navegación inferior. Foro abre el sitio real directamente en la misma WebView.
       document.body.dataset.activeTab = "feed";
       const tabButtons = [...document.querySelectorAll(".nav-tab")];
       const tabPanels = {
-        forum: document.getElementById("panel-forum"),
         feed: document.getElementById("panel-feed"),
         list: document.getElementById("panel-list"),
         chat: document.getElementById("panel-chat")
       };
-      const forumFrame = document.getElementById("legacy-forum-frame");
       tabButtons.forEach(button => {
         button.addEventListener("click", () => {
           const selected = button.dataset.tab;
+
+          // No se incrusta el foro: se navega directamente a su dirección.
+          // En la APK, el botón Atrás de Android permite regresar a Academia Legacy.
+          if (selected === "forum") {
+            window.location.href = "https://academialegacy.activoforo.com/";
+            return;
+          }
+
           document.body.dataset.activeTab = selected;
           Object.entries(tabPanels).forEach(([name, panel]) => {
             panel.hidden = name !== selected;
@@ -726,9 +711,6 @@
           });
           if (selected === "chat") startChat();
           else stopChatRealtime();
-          if (selected === "forum" && !forumFrame.src) {
-            forumFrame.src = forumFrame.dataset.src;
-          }
         });
       });
 
