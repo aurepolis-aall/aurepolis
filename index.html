@@ -221,6 +221,19 @@
       .shell { width:calc(100% - 24px); padding-top:23px; }
       .filters { grid-template-columns:1fr 1fr; }
       .search { grid-column:1 / -1; }
+
+      /* Navegación inferior compacta en pantallas móviles */
+      .bottom-nav {
+        min-height:58px;
+        padding:5px 10px calc(5px + env(safe-area-inset-bottom));
+      }
+      .nav-tab {
+        min-height:44px;
+        gap:3px;
+        font-size:10px;
+      }
+      .nav-tab .nav-icon { font-size:17px; }
+      body { padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
     }
     @media (max-width:360px) {
       .filters { grid-template-columns:1fr; }
