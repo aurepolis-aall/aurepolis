@@ -209,7 +209,7 @@
       min-height:52px; border:1px solid transparent; border-radius:11px;
       background:transparent; color:var(--muted); cursor:pointer; font-size:11px; font-weight:650;
     }
-    .nav-tab .nav-icon { font-size:19px; line-height:1; }
+    .nav-tab .nav-icon { font-size:19px; line-height:1; color:var(--accent); }
     .nav-tab[aria-selected="true"] {
       border-color:color-mix(in srgb, var(--accent) 38%, var(--border));
       background:var(--surface-2); color:var(--accent);
@@ -1197,12 +1197,12 @@
         document.querySelector('meta[name="theme-color"]').content = dark ? "#10131a" : "#fff0b8";
       }
       let savedTheme = "light";
-      try { savedTheme = localStorage.getItem("legacy-theme") || "light"; } catch (_) {}
+      try { savedTheme = localStorage.getItem("legacy-theme-v2") || "light"; } catch (_) {}
       setTheme(savedTheme === "light" ? "light" : "dark");
       themeButton.addEventListener("click", () => {
         const next = root.dataset.theme === "dark" ? "light" : "dark";
         setTheme(next);
-        try { localStorage.setItem("legacy-theme", next); } catch (_) {}
+        try { localStorage.setItem("legacy-theme-v2", next); } catch (_) {}
       });
 
       const normalize = value => String(value ?? "").trim();
