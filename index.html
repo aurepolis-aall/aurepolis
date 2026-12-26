@@ -39,7 +39,10 @@
       font-family: Arial, Helvetica, sans-serif;
       transition: background .2s ease, color .2s ease;
     }
-    button, input, select { font: inherit; }
+    button, input, select, textarea {
+      font-family: Arial, Helvetica, sans-serif !important;
+    }
+    button { font: inherit; font-family: Arial, Helvetica, sans-serif !important; }
     .shell { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 34px 0 48px; }
     .header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:24px; }
     h1 { margin:0; font-size: clamp(23px, 4vw, 30px); font-weight:750; letter-spacing:-.045em; }
